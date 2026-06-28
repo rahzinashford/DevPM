@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ settings.theme if settings and settings.theme else 'dark' }}" data-accent="{{ settings.accent_color if settings and settings.accent_color else '#6c63ff' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}DevPM{% endblock %} — Developer Project Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://unpkg.com/lucide@0.407.0/dist/umd/lucide.min.js"></script>
+    <script>
+        (function() {
+            var html = document.documentElement;
+            var theme = html.getAttribute('data-theme') || 'dark';
+            if (theme === 'system') {
+                theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+            }
+            html.setAttribute('data-theme', theme);
+            var accent = html.getAttribute('data-accent') || '#6c63ff';
+            html.style.setProperty('--accent', accent);
+            html.style.setProperty('--accent-hover', accent);
+            html.style.setProperty('--text-accent', accent);
+        })();
+
+        window.DEVPM_SETTINGS = {
+            default_layout:       "{{ settings.default_layout or 'grid' }}",
+            timer_reminder:       {{ 'true' if settings and settings.timer_reminder else 'false' }},
+            idle_reminder:        {{ 'true' if settings and settings.idle_reminder else 'false' }},
+            pomodoro_duration:    {{ settings.pomodoro_duration if settings and settings.pomodoro_duration else 25 }},
+            short_break_duration: {{ settings.short_break_duration if settings and settings.short_break_duration else 5 }},
+            long_break_duration:  {{ settings.long_break_duration if settings and settings.long_break_duration else 15 }},
+            work_hours_per_day:   {{ settings.work_hours_per_day if settings and settings.work_hours_per_day else 8 }},
+        };
+    </script>
+</head>
+<body class="{% if settings and settings.compact_mode %}compact-mode{% endif %}">
+<div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo">
+                <div class="logo-icon"><i data-lucide="command"></i></div>
+                <span class="logo-text">{{ settings.workspace_name if settings and settings.workspace_name else 'DevPM' }}</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section">
+                <a href="{{ url_for('main.dashboard') }}" class="nav-item {% if request.endpoint == 'main.dashboard' %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="layout-dashboard"></i></span>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{{ url_for('focus.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('focus') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="crosshair"></i></span>
+                    <span>Focus Mode</span>
+                </a>
+                <a href="{{ url_for('projects.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('projects') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="folder-open"></i></span>
+                    <span>Projects</span>
+                </a>
+                <a href="{{ url_for('main.search') }}" class="nav-item {% if request.endpoint == 'main.search' %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="search"></i></span>
+                    <span>Search</span>
+                </a>
+                <a href="{{ url_for('main.kanban') }}" class="nav-item {% if request.endpoint == 'main.kanban' %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="kanban"></i></span>
+                    <span>Kanban</span>
+                </a>
+                <a href="{{ url_for('time.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('time') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="clock"></i></span>
+                    <span>Time</span>
+                    <span class="nav-timer-dot" id="navTimerDot" style="display:none"></span>
+                </a>
+                <a href="{{ url_for('templates.gallery') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('templates') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="layout-template"></i></span>
+                    <span>Templates</span>
+                </a>
+                <a href="{{ url_for('prompts.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('prompts') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="sparkles"></i></span>
+                    <span>Prompts</span>
+                </a>
+                <a href="{{ url_for('settings.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('settings') %}active{% endif %}">
+                    <span class="nav-icon"><i data-lucide="settings"></i></span>
+                    <span>Settings</span>
+                </a>
+            </div>
+
+            <div class="nav-section">
+                <div class="nav-section-label">Projects</div>
+                {% for p in sidebar_projects %}
+                <a href="{{ url_for('projects.detail', project_id=p.id) }}" class="nav-item nav-item-project {% if request.view_args and request.view_args.get('project_id') == p.id %}active{% endif %}">
+                    <span class="project-dot {{ p.status_color }}"></span>
+                    <span class="nav-project-title">{{ p.title }}</span>
+                </a>
+                {% endfor %}
+                <a href="{{ url_for('projects.create') }}" class="nav-item nav-item-new">
+                    <span class="nav-icon"><i data-lucide="plus"></i></span>
+                    <span>New Project</span>
+                </a>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <button class="pomo-trigger-btn" id="pomodoroTrigger" title="Pomodoro Timer">
+                <i data-lucide="timer"></i> Pomodoro
+            </button>
+            <div class="app-info">
+                <div class="app-info-name">DevPM <span class="app-version">v2.0</span></div>
+                <div class="app-info-desc">Personal Developer Workspace</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main-content">
+        <div class="topbar">
+            <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar"><i data-lucide="menu"></i></button>
+            <div class="topbar-right">
+                <a href="{{ url_for('main.search') }}" class="topbar-search">
+                    <span class="search-icon"><i data-lucide="search"></i></span>
+                    <span class="search-placeholder">Search projects...</span>
+                    <kbd>⌘K</kbd>
+                </a>
+                {% if settings and settings.github_username %}
+                <form action="{{ url_for('github.disconnect') }}" method="POST" style="margin:0">
+                    <button type="submit" class="github-connect-btn connected topbar-github-btn">
+                        <span class="gh-dot"></span>
+                        <i data-lucide="git-branch"></i> @{{ settings.github_username }}
+                    </button>
+                </form>
+                {% else %}
+                <a href="{{ url_for('github.connect') }}" class="github-connect-btn topbar-github-btn">
+                    <span class="gh-dot"></span>
+                    Connect GitHub
+                </a>
+                {% endif %}
+                <a href="{{ url_for('projects.create') }}" class="btn btn-primary btn-sm"><i data-lucide="plus"></i> New</a>
+            </div>
+        </div>
+
+        {% if settings and settings.github_access_token and settings.github_token_valid == False %}
+        <div class="github-token-banner">
+            <span><i data-lucide="alert-triangle"></i>
+                GitHub token invalid or revoked.
+                {% if settings.github_last_error %}<em>{{ settings.github_last_error }}</em>{% endif %}
+            </span>
+            <a href="{{ url_for('github.connect') }}" class="btn btn-sm btn-warning">Reconnect GitHub</a>
+        </div>
+        {% endif %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-container">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">
+                <span>{{ message }}</span>
+                <button onclick="this.parentElement.remove()"><i data-lucide="x"></i></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <div class="page-content">
+
+{% block content %}{% endblock %}
+
+        </div>
+    </main>
+</div>
+
+<!-- Command Palette -->
+<div id="cmdPaletteOverlay" class="cmd-overlay" aria-hidden="true">
+    <div class="cmd-modal" role="dialog" aria-label="Command palette">
+        <div class="cmd-context" id="cmdContext" style="display:none">
+            <button class="cmd-back-btn" id="cmdBackBtn"><i data-lucide="arrow-left"></i> Back</button>
+            <span class="cmd-context-label" id="cmdContextLabel"></span>
+        </div>
+        <div class="cmd-search-wrap">
+            <span class="cmd-search-icon"><i data-lucide="search"></i></span>
+            <input type="text" id="cmdInput" class="cmd-input" placeholder="Type a command or search..." autocomplete="off" spellcheck="false">
+            <kbd class="cmd-esc-hint">Esc</kbd>
+        </div>
+        <div class="cmd-results" id="cmdResults"></div>
+        <div class="cmd-footer">
+            <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+            <span><kbd>↵</kbd> select</span>
+            <span><kbd>Backspace</kbd> back</span>
+            <span><kbd>Esc</kbd> close</span>
+        </div>
+    </div>
+</div>
+
+<!-- Pomodoro Widget -->
+<div id="pomodoroWidget" class="pomo-panel" style="display:none" role="dialog" aria-label="Pomodoro Timer">
+    <div class="pomo-header">
+        <span class="pomo-title"><i data-lucide="timer"></i> Pomodoro</span>
+        <button class="pomo-close" id="pomodoroClose" aria-label="Close"><i data-lucide="x"></i></button>
+    </div>
+    <div class="pomo-modes">
+        <button class="pomo-mode active" data-mode="focus">Focus</button>
+        <button class="pomo-mode" data-mode="short">Short Break</button>
+        <button class="pomo-mode" data-mode="long">Long Break</button>
+    </div>
+    <div class="pomo-display" id="pomodoroDisplay">25:00</div>
+    <div class="pomo-session-label" id="pomodoroSession">Session 1 of 4</div>
+    <div class="pomo-controls">
+        <button class="pomo-start-btn" id="pomodoroStart"><i data-lucide="play"></i> Start</button>
+        <button class="pomo-reset-btn" id="pomodoroReset" title="Reset"><i data-lucide="rotate-ccw"></i></button>
+    </div>
+    <div class="pomo-progress">
+        <span class="pomo-dot active" id="pomoDot1"></span>
+        <span class="pomo-dot" id="pomoDot2"></span>
+        <span class="pomo-dot" id="pomoDot3"></span>
+        <span class="pomo-dot" id="pomoDot4"></span>
+    </div>
+    <div class="pomo-log-section" id="pomoLogSection" style="display:none">
+        <div class="pomo-log-label">Log this session to:</div>
+        <select id="pomoLogProject" class="pomo-log-select">
+            <option value="">— Skip —</option>
+            {% for p in sidebar_projects %}
+            <option value="{{ p.id }}">{{ p.title }}</option>
+            {% endfor %}
+        </select>
+        <button class="pomo-log-btn" id="pomoLogBtn">Log Session</button>
+    </div>
+</div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+    <script>
+        if (typeof lucide !== 'undefined') { lucide.createIcons(); }
+    </script>
+</body>
+</html>

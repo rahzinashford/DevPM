@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ tmpl.name }} — Template{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('templates.gallery') }}">Templates</a>
+        <span>/</span>
+        <span>{{ tmpl.name }}</span>
+    </div>
+    {% if tmpl.has_zip %}
+    <div class="page-actions">
+        <a href="{{ url_for('templates.download_zip', slug=tmpl.slug) }}" class="btn btn-ghost btn-sm">⬇ Download ZIP</a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="template-detail-layout">
+    <!-- Left: Info + Use form -->
+    <div class="template-detail-main">
+        <div class="card template-detail-card">
+            <div class="template-detail-header">
+                <div class="template-detail-icon">{% if is_user_tmpl %}{% if tmpl.is_emoji_icon %}{{ tmpl.icon }}{% else %}<i data-lucide="{{ tmpl.icon }}"></i>{% endif %}{% else %}{{ tmpl.icon }}{% endif %}</div>
+                <div class="template-detail-meta">
+                    <h1 class="template-detail-name">{{ tmpl.name }}</h1>
+                    <span class="template-difficulty difficulty-{{ tmpl.difficulty_color }}">{{ tmpl.difficulty }}</span>
+                </div>
+            </div>
+
+            <p class="template-detail-desc">{{ tmpl.description }}</p>
+
+            {% if tmpl.features %}
+            <div class="template-features template-features-lg">
+                {% for f in tmpl.features %}
+                <span class="template-feature-tag">✓ {{ f }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="template-stack-row">
+                <span class="meta-label">Tech Stack</span>
+                <div class="template-tech template-tech-lg">
+                    {% for tech in tmpl.tech_stack_list %}
+                    <span class="tech-badge tech-badge-lg">{{ tech }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if tmpl.tag_list %}
+            <div class="template-tags-row">
+                <span class="meta-label">Tags</span>
+                <div class="project-tags">
+                    {% for tag in tmpl.tag_list %}
+                    <span class="tag-pill">#{{ tag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Use template form -->
+            <div class="use-template-box">
+                <h3 class="use-template-title">Create project from this template</h3>
+                <form method="POST" action="{{ url_for('templates.use_template', slug=tmpl.slug) }}" class="use-template-form">
+                    <div class="use-template-input-row">
+                        <input type="text" name="title" class="form-input" placeholder="Project name…" required>
+                        <button type="submit" class="btn btn-primary">Create Project →</button>
+                    </div>
+                    <p class="use-template-hint">Will create a project pre-loaded with {{ tmpl.task_list | length }} tasks and starter notes.</p>
+                </form>
+            </div>
+
+            {% if tmpl.has_zip %}
+            <div class="download-zip-box">
+                <div class="download-zip-info">
+                    <span class="download-zip-icon">📦</span>
+                    <div>
+                        <strong>Starter Boilerplate ZIP</strong>
+                        <p>Download the full starter kit — folder structure, working code, and README included.</p>
+                    </div>
+                </div>
+                <a href="{{ url_for('templates.download_zip', slug=tmpl.slug) }}" class="btn btn-ghost btn-sm">⬇ Download ZIP</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Starter Notes Preview -->
+        {% if tmpl.notes %}
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">📝 Included Notes</h3>
+                <span class="badge badge-subtle">Starter documentation</span>
+            </div>
+            <pre class="template-notes-preview">{{ tmpl.notes }}</pre>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right: Task list preview -->
+    <div class="template-detail-sidebar">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Tasks <span class="badge badge-subtle">{{ tmpl.task_list | length }}</span></h3>
+                <span class="meta-label">Pre-loaded on creation</span>
+            </div>
+            {% if tmpl.task_list %}
+            <ul class="template-task-list">
+                {% for task in tmpl.task_list %}
+                <li class="template-task-item">
+                    <span class="template-task-check">○</span>
+                    <div class="template-task-body">
+                        <span class="template-task-title">{{ task.title }}</span>
+                        <span class="priority-badge priority-{{ task.priority }}">{{ task.priority }}</span>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="empty-state-sm"><span>📋</span><p>No tasks defined</p></div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Project Type</h3>
+            </div>
+            <div class="template-type-display">
+                <span class="template-type-icon"><i data-lucide="{{ tmpl.type_icon }}"></i></span>
+                <span>{{ tmpl.project_type | replace('_', ' ') | title }}</span>
+            </div>
+        </div>
+
+        <a href="{{ url_for('templates.gallery') }}" class="btn btn-ghost btn-sm btn-full">← Back to Templates</a>
+    </div>
+</div>
+{% endblock %}

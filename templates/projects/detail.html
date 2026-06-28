@@ -1,0 +1,879 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('projects.index') }}">Projects</a>
+        <span>/</span>
+        <span>{{ project.title }}</span>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('saveTemplateModal').style.display='flex'" title="Save as Template"><i data-lucide="layout-template"></i> Save as Template</button>
+        <a href="{{ url_for('projects.edit', project_id=project.id) }}" class="btn btn-ghost btn-sm">Edit</a>
+        <form action="{{ url_for('projects.archive', project_id=project.id) }}" method="POST" style="display:inline">
+            <button type="submit" class="btn btn-ghost btn-sm">{{ 'Unarchive' if project.archived else 'Archive' }}</button>
+        </form>
+        <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST" style="display:inline"
+              onsubmit="return confirm('Delete this project? All tasks will be lost.')">
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+    </div>
+</div>
+
+<div class="detail-layout">
+    <!-- Main column -->
+    <div class="detail-main">
+        <!-- Project header card -->
+        <div class="card project-hero-card">
+            <div class="project-hero-top">
+                <div class="project-hero-icon"><i data-lucide="{{ project.type_icon }}"></i></div>
+                <div class="project-hero-info">
+                    <h1 class="project-hero-title">{{ project.title }}</h1>
+                    <div class="project-hero-badges">
+                        <span class="status-badge {{ project.status_color }}">{{ project.status }}</span>
+                        <span class="priority-badge {{ project.priority_color }}">{{ project.priority }}</span>
+                        {% if project.is_overdue %}<span class="badge badge-danger">Overdue</span>{% endif %}
+                        <!-- Health indicator -->
+                        <span class="health-badge health-{{ project.health_label }}">
+                            <span class="health-dot health-{{ project.health_label }}"></span>
+                            {{ project.health_label | capitalize }}
+                        </span>
+                    </div>
+                </div>
+                <div class="project-progress-circle">
+                    <svg viewBox="0 0 36 36" class="circular-chart">
+                        <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        <path class="circle" stroke-dasharray="{{ project.progress }}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        <text x="18" y="20.35" class="percentage">{{ project.progress }}%</text>
+                    </svg>
+                </div>
+            </div>
+
+            {% if project.description %}
+            <p class="project-description">{{ project.description }}</p>
+            {% endif %}
+
+            <div class="project-meta-grid">
+                {% if project.start_date %}
+                <div class="meta-item">
+                    <span class="meta-label">Started</span>
+                    <span class="meta-value">{{ project.start_date | datefmt }}</span>
+                </div>
+                {% endif %}
+                {% if project.deadline %}
+                <div class="meta-item">
+                    <span class="meta-label">Deadline</span>
+                    <span class="meta-value {% if project.is_overdue %}text-danger{% endif %}">{{ project.deadline | datefmt }}</span>
+                </div>
+                {% endif %}
+                <div class="meta-item">
+                    <span class="meta-label">Tasks</span>
+                    <span class="meta-value">{{ project.completed_task_count }}/{{ project.task_count }} done</span>
+                </div>
+                {% if project.blocked_task_count > 0 %}
+                <div class="meta-item">
+                    <span class="meta-label">Blocked</span>
+                    <span class="meta-value text-danger">{{ project.blocked_task_count }} blocked</span>
+                </div>
+                {% endif %}
+                <div class="meta-item">
+                    <span class="meta-label">Last Updated</span>
+                    <span class="meta-value">{{ project.updated_at | timeago }}</span>
+                </div>
+                {% if project.github_synced_at %}
+                <div class="meta-item">
+                    <span class="meta-label">GitHub Sync</span>
+                    <span class="meta-value">{{ project.github_synced_at | timeago }}</span>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Progress slider -->
+            <div class="progress-control">
+                <label class="form-label">Progress</label>
+                <div class="progress-slider-wrap">
+                    <div class="progress-bar-lg-wrap">
+                        <div class="progress-bar-lg" id="progressBarDisplay" style="width: {{ project.progress }}%"></div>
+                    </div>
+                    <input type="range" min="0" max="100" value="{{ project.progress }}"
+                           class="progress-slider" id="progressSlider"
+                           data-project-id="{{ project.id }}">
+                    <span class="progress-value-display" id="progressValue">{{ project.progress }}%</span>
+                </div>
+            </div>
+
+            {% if project.tech_stack_list %}
+            <div class="project-tech-section">
+                <span class="meta-label">Tech Stack</span>
+                <div class="tech-stack-list">
+                    {% for tech in project.tech_stack_list %}
+                    <span class="tech-badge tech-badge-lg">{{ tech }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="project-links">
+                {% if project.github_link %}
+                <a href="{{ project.github_link }}" target="_blank" rel="noopener" class="link-pill link-github">
+                    <i data-lucide="git-branch"></i> GitHub
+                </a>
+                {% endif %}
+                {% if project.deployment_link %}
+                <a href="{{ project.deployment_link }}" target="_blank" rel="noopener" class="link-pill link-deploy">
+                    <i data-lucide="external-link"></i> Live Site
+                </a>
+                {% endif %}
+            </div>
+
+            {% if project.tag_list %}
+            <div class="project-tags">
+                {% for tag in project.tag_list %}
+                <span class="tag-pill">#{{ tag }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Milestones -->
+        <div class="card" id="milestonesCard">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="flag" style="width:14px;height:14px;margin-right:4px"></i>Milestones
+                    <span class="badge badge-subtle">{{ project.milestones | length }}</span>
+                </h3>
+                <button class="btn btn-primary btn-sm" id="addMilestoneBtn">+ Milestone</button>
+            </div>
+
+            <!-- Add milestone form -->
+            <div id="addMilestoneForm" style="display:none" class="add-task-form">
+                <form method="POST" action="{{ url_for('milestones.create', project_id=project.id) }}">
+                    <div class="form-row">
+                        <input type="text" name="title" class="form-input" placeholder="Milestone title..." required autofocus>
+                        <select name="status" class="form-input form-input-sm">
+                            <option value="planned">Planned</option>
+                            <option value="active">Active</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                        <input type="date" name="due_date" class="form-input form-input-sm">
+                        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('addMilestoneForm').style.display='none'">Cancel</button>
+                    </div>
+                    <textarea name="description" class="form-input" placeholder="Description (optional)" rows="2"></textarea>
+                </form>
+            </div>
+
+            {% if project.milestones %}
+            <div class="milestone-list">
+                {% for ms in project.milestones | sort(attribute='due_date', reverse=False) %}
+                <div class="milestone-item" id="milestone-{{ ms.id }}">
+                    <div class="milestone-item-header">
+                        <div class="milestone-item-left">
+                            <span class="milestone-status-dot milestone-{{ ms.status }}"></span>
+                            <div>
+                                <div class="milestone-item-title">{{ ms.title }}</div>
+                                {% if ms.description %}
+                                <div class="milestone-item-desc">{{ ms.description }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="milestone-item-right">
+                            {% if ms.due_date %}
+                            <span class="milestone-due {% if ms.is_overdue %}text-danger{% endif %}">{{ ms.due_date | datefmt }}</span>
+                            {% endif %}
+                            <span class="status-badge {{ ms.status_color }}">{{ ms.status }}</span>
+                            <button class="icon-btn" onclick="toggleMilestoneEdit({{ ms.id }})" title="Edit">✎</button>
+                            <form method="POST" action="{{ url_for('milestones.delete', milestone_id=ms.id) }}" style="display:inline"
+                                  onsubmit="return confirm('Delete this milestone?')">
+                                <button type="submit" class="icon-btn icon-btn-danger" title="Delete">×</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Milestone progress -->
+                    {% if ms.tasks %}
+                    <div class="milestone-progress-row">
+                        <div class="milestone-progress-bar-wrap">
+                            <div class="milestone-progress-fill" style="width:{{ ms.progress }}%"></div>
+                        </div>
+                        <span class="milestone-progress-pct">{{ ms.completed_task_count }}/{{ ms.task_count }} tasks · {{ ms.progress }}%</span>
+                    </div>
+                    {% endif %}
+
+                    <!-- Edit form -->
+                    <div id="milestoneEdit-{{ ms.id }}" class="milestone-edit-form" style="display:none">
+                        <form method="POST" action="{{ url_for('milestones.edit', milestone_id=ms.id) }}">
+                            <input type="text" name="title" value="{{ ms.title }}" class="form-input" required>
+                            <div class="form-row">
+                                <select name="status" class="form-input form-input-sm">
+                                    <option value="planned" {% if ms.status == 'planned' %}selected{% endif %}>Planned</option>
+                                    <option value="active" {% if ms.status == 'active' %}selected{% endif %}>Active</option>
+                                    <option value="completed" {% if ms.status == 'completed' %}selected{% endif %}>Completed</option>
+                                </select>
+                                <input type="date" name="due_date" class="form-input form-input-sm"
+                                       value="{{ ms.due_date.strftime('%Y-%m-%d') if ms.due_date else '' }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="toggleMilestoneEdit({{ ms.id }})">Cancel</button>
+                            </div>
+                            <textarea name="description" class="form-input" rows="2" placeholder="Description...">{{ ms.description }}</textarea>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state-sm">
+                <span>🏁</span>
+                <p>No milestones yet. Add a milestone to track releases and sprints.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Tasks -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Tasks <span class="badge badge-subtle">{{ tasks | length }}</span></h3>
+                <button class="btn btn-primary btn-sm" id="addTaskBtn">+ Add Task</button>
+            </div>
+
+            <!-- Add task form -->
+            <div id="addTaskForm" class="add-task-form" style="display:none">
+                <form method="POST" action="{{ url_for('tasks.create') }}">
+                    <input type="hidden" name="project_id" value="{{ project.id }}">
+                    <div class="form-row">
+                        <input type="text" name="title" class="form-input" placeholder="Task title..." required autofocus>
+                        <select name="priority" class="form-input form-input-sm">
+                            <option value="low" {% if default_task_priority == 'low' %}selected{% endif %}>Low</option>
+                            <option value="medium" {% if default_task_priority == 'medium' or not default_task_priority %}selected{% endif %}>Medium</option>
+                            <option value="high" {% if default_task_priority == 'high' %}selected{% endif %}>High</option>
+                            <option value="critical" {% if default_task_priority == 'critical' %}selected{% endif %}>Critical</option>
+                        </select>
+                        {% if project.milestones %}
+                        <select name="milestone_id" class="form-input form-input-sm">
+                            <option value="">No milestone</option>
+                            {% for ms in project.milestones %}
+                            <option value="{{ ms.id }}">{{ ms.title }}</option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                        <input type="date" name="due_date" class="form-input form-input-sm">
+                        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="cancelTaskBtn">Cancel</button>
+                    </div>
+                    <textarea name="description" class="form-input" placeholder="Description (optional)" rows="2"></textarea>
+                </form>
+            </div>
+
+            {% if tasks %}
+            <div class="task-columns">
+                <div class="task-col">
+                    <div class="task-col-header">
+                        <span class="task-col-dot dot-todo"></span>
+                        Todo <span class="badge badge-subtle">{{ todo_tasks | length }}</span>
+                    </div>
+                    {% for task in todo_tasks %}
+                    {% include 'tasks/_task_item.html' %}
+                    {% endfor %}
+                </div>
+                <div class="task-col">
+                    <div class="task-col-header">
+                        <span class="task-col-dot dot-progress"></span>
+                        In Progress <span class="badge badge-subtle">{{ in_progress_tasks | length }}</span>
+                    </div>
+                    {% for task in in_progress_tasks %}
+                    {% include 'tasks/_task_item.html' %}
+                    {% endfor %}
+                </div>
+                {% if blocked_tasks %}
+                <div class="task-col">
+                    <div class="task-col-header">
+                        <span class="task-col-dot dot-blocked"></span>
+                        Blocked <span class="badge badge-danger">{{ blocked_tasks | length }}</span>
+                    </div>
+                    {% for task in blocked_tasks %}
+                    {% include 'tasks/_task_item.html' %}
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if show_completed %}
+                <div class="task-col">
+                    <div class="task-col-header">
+                        <span class="task-col-dot dot-done"></span>
+                        Done <span class="badge badge-subtle">{{ done_tasks | length }}</span>
+                    </div>
+                    {% for task in done_tasks %}
+                    {% include 'tasks/_task_item.html' %}
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="task-col task-col-done-hidden">
+                    <div class="task-col-header">
+                        <span class="task-col-dot dot-done"></span>
+                        Done <span class="badge badge-subtle">{{ done_tasks | length }}</span>
+                        <span class="task-col-hidden-note">hidden in Settings</span>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="empty-state-sm">
+                <span>📋</span>
+                <p>No tasks yet. Add your first task above.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- GitHub Issues & PRs -->
+        {% if settings.github_access_token and project.github_repo %}
+        <div class="card" id="issuesCard">
+            <div class="card-header">
+                <h3 class="card-title">⎔ Open Issues &amp; PRs</h3>
+                <button class="gh-sync-btn" onclick="loadIssues(true)" title="Refresh">↻</button>
+            </div>
+            <div id="issuesBody">
+                <div class="gh-loading"><div class="gh-spinner"></div> Loading…</div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if settings.github_access_token and project.github_repo %}
+        <div class="card" id="filesCard">
+            <div class="card-header">
+                <div style="display:flex;align-items:center;gap:0.5rem;min-width:0">
+                    <h3 class="card-title" style="flex-shrink:0">⎔ Files</h3>
+                    <div class="files-breadcrumb" id="filesBreadcrumb">
+                        <span class="files-bc-item files-bc-root" onclick="filesNav('')">root</span>
+                    </div>
+                </div>
+                <button class="gh-sync-btn" onclick="filesRefresh()" title="Refresh">↻</button>
+            </div>
+            <div id="filesBody">
+                <div class="gh-loading"><div class="gh-spinner"></div> Loading files…</div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Notes — Markdown editor -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="file-text" style="width:14px;height:14px;margin-right:4px"></i>Notes</h3>
+                <div style="display:flex;align-items:center;gap:0.5rem">
+                    <span class="notes-saved-status" id="notesSavedStatus"></span>
+                    <div class="notes-toggle-btns">
+                        <button class="notes-toggle-btn active" id="notesEditBtn" onclick="setNotesMode('edit')">Edit</button>
+                        <button class="notes-toggle-btn" id="notesPreviewBtn" onclick="setNotesMode('preview')">Preview</button>
+                    </div>
+                    <button class="btn btn-ghost btn-sm" id="saveNotesBtn" onclick="saveNotes({{ project.id }})">Save</button>
+                </div>
+            </div>
+            <div id="notesEditPane">
+                <textarea id="notesEditor" class="notes-editor notes-editor-md" rows="12"
+                    placeholder="# Project Notes&#10;&#10;Use markdown for rich notes with **bold**, `code`, and more.&#10;&#10;```python&#10;# Code blocks supported&#10;```">{{ project.notes or '' }}</textarea>
+            </div>
+            <div id="notesPreviewPane" class="notes-preview-pane" style="display:none">
+                <div id="notesPreviewContent" class="markdown-body"></div>
+            </div>
+            <div class="notes-autosave-hint">Auto-saves after 3 seconds of inactivity · Markdown supported</div>
+        </div>
+    </div>
+
+    <!-- Sidebar column -->
+    <div class="detail-sidebar">
+        <!-- Quick status change -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Status</h3>
+            </div>
+            <div class="status-options">
+                {% for s in statuses %}
+                <button class="status-option status-{{ s }} {% if project.status == s %}active{% endif %}"
+                        onclick="updateStatus({{ project.id }}, '{{ s }}')">
+                    {{ s | capitalize }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Milestone quick-view -->
+        {% if project.milestones %}
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="flag" style="width:12px;height:12px;margin-right:4px"></i>Milestones</h3>
+                <a href="#milestonesCard" class="card-link">View all</a>
+            </div>
+            {% for ms in project.milestones %}
+            <div class="sidebar-milestone">
+                <div class="sidebar-ms-header">
+                    <span class="milestone-status-dot milestone-{{ ms.status }}"></span>
+                    <span class="sidebar-ms-title">{{ ms.title }}</span>
+                </div>
+                <div class="sidebar-ms-progress">
+                    <div class="ms-mini-bar">
+                        <div class="ms-mini-fill" style="width:{{ ms.progress }}%"></div>
+                    </div>
+                    <span class="ms-mini-pct">{{ ms.progress }}%</span>
+                </div>
+                {% if ms.due_date %}
+                <div class="sidebar-ms-date {% if ms.is_overdue %}text-danger{% endif %}">Due {{ ms.due_date | datefmt }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- GitHub Panel -->
+        <div class="card github-panel">
+            <div class="card-header">
+                <h3 class="card-title">⎔ GitHub</h3>
+                {% if project.github_repo and settings.github_access_token %}
+                <button class="gh-sync-btn" id="ghSyncBtn" onclick="syncGitHub()" title="Refresh">↻</button>
+                {% endif %}
+            </div>
+
+            {% if not settings.github_access_token %}
+            <div class="github-panel-empty">
+                <div class="gh-empty-icon">⎔</div>
+                <div>GitHub not connected</div>
+                <a href="{{ url_for('github.connect') }}">Connect your account →</a>
+            </div>
+            {% elif not project.github_repo %}
+            <div class="github-panel-empty">
+                <div class="gh-empty-icon">📂</div>
+                <div>No repo linked to this project</div>
+                <a href="{{ url_for('projects.edit', project_id=project.id) }}">Add a GitHub URL →</a>
+            </div>
+            {% else %}
+            <div id="ghContent">
+                <div class="gh-loading"><div class="gh-spinner"></div> Loading repo data…</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Activity Timeline -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Activity</h3>
+            </div>
+            {% if activity %}
+            <ul class="activity-list activity-list-sm">
+                {% for log in activity %}
+                <li class="activity-item">
+                    <div class="activity-icon"><i data-lucide="{{ log.action_icon }}"></i></div>
+                    <div class="activity-body">
+                        <div class="activity-detail">{{ log.detail }}</div>
+                        <div class="activity-time">{{ log.created_at | timeago }}</div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="empty-state-sm"><span>📋</span><p>No activity yet</p></div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Files Full Modal -->
+<div id="filesModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal-box files-modal-box">
+        <div class="modal-header">
+            <div style="display:flex;align-items:center;gap:0.6rem;min-width:0;flex:1">
+                <h3 style="flex-shrink:0">⎔ Files</h3>
+                <div class="files-breadcrumb" id="filesBreadcrumbModal">
+                    <span class="files-bc-item files-bc-root" onclick="filesNavModal('')">root</span>
+                </div>
+            </div>
+            <button class="modal-close" onclick="document.getElementById('filesModal').style.display='none'">×</button>
+        </div>
+        <div id="filesModalBody" class="files-modal-body">
+            <div class="gh-loading"><div class="gh-spinner"></div> Loading…</div>
+        </div>
+    </div>
+</div>
+
+<!-- Save as Template Modal -->
+<div id="saveTemplateModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>⊞ Save as Template</h3>
+            <button class="modal-close" onclick="document.getElementById('saveTemplateModal').style.display='none'">×</button>
+        </div>
+        <p class="modal-desc">This will save the project's tasks ({{ tasks | length }}), tech stack, tags, and notes as a reusable template.</p>
+        <form method="POST" action="{{ url_for('templates.save_as_template', project_id=project.id) }}">
+            <div class="form-group">
+                <label class="form-label">Template Name</label>
+                <input type="text" name="template_name" class="form-input" value="{{ project.title }} Template" required autofocus>
+            </div>
+            <div class="form-group" style="margin-top:0.85rem">
+                <label class="form-label">Icon <span style="font-weight:400;color:var(--text-muted);font-size:0.8rem">(emoji or leave blank for auto)</span></label>
+                <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
+                    <span id="tmplIconPreview" style="font-size:1.6rem;line-height:1;min-width:2rem;text-align:center">{{ project.type_emoji }}</span>
+                    <input type="text" name="custom_icon" id="tmplIconInput" class="form-input" placeholder="Paste or type an emoji…" maxlength="8" style="flex:1" oninput="document.getElementById('tmplIconPreview').textContent=this.value||'{{ project.type_emoji }}'">
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.3rem">
+                    {% for emoji in ['🚀','💡','⚡','🤖','🎨','📱','🌐','🔒','💰','🎮','📊','🛠️','🔧','🏗️','📝','✨','🎯','🔌','☁️','🧠','🦾','🐍','🦀','💎','🧩','📦','🔬','🌍','🔐','🖥️'] %}
+                    <button type="button" class="emoji-pick-btn" onclick="document.getElementById('tmplIconInput').value='{{ emoji }}';document.getElementById('tmplIconPreview').textContent='{{ emoji }}'" title="{{ emoji }}">{{ emoji }}</button>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="form-actions" style="margin-top:1rem">
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('saveTemplateModal').style.display='none'">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Template</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Markdown rendering -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css">
+
+<script>
+const projectId = {{ project.id }};
+const slider = document.getElementById('progressSlider');
+const progressBar = document.getElementById('progressBarDisplay');
+const progressValue = document.getElementById('progressValue');
+
+slider.addEventListener('input', function() {
+    progressBar.style.width = this.value + '%';
+    progressValue.textContent = this.value + '%';
+});
+
+slider.addEventListener('change', function() {
+    fetch(`/app/projects/${projectId}/progress`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({progress: parseInt(this.value)})
+    });
+});
+
+function updateStatus(id, status) {
+    fetch(`/app/projects/${id}/status`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status})
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            document.querySelectorAll('.status-option').forEach(btn => btn.classList.remove('active'));
+            const btn = document.querySelector(`.status-option.status-${status}`);
+            if (btn) btn.classList.add('active');
+        }
+    });
+}
+
+// ── Markdown Notes ────────────────────────────────────────
+let _notesMode = 'edit';
+let _notesSaveTimer = null;
+
+if (typeof marked !== 'undefined') {
+    marked.setOptions({ breaks: true });
+}
+
+function setNotesMode(mode) {
+    _notesMode = mode;
+    const editPane = document.getElementById('notesEditPane');
+    const previewPane = document.getElementById('notesPreviewPane');
+    const editBtn = document.getElementById('notesEditBtn');
+    const previewBtn = document.getElementById('notesPreviewBtn');
+
+    if (mode === 'preview') {
+        const content = document.getElementById('notesEditor').value;
+        const preview = document.getElementById('notesPreviewContent');
+        if (typeof marked !== 'undefined') {
+            preview.innerHTML = marked.parse(content || '*No notes yet.*');
+            if (typeof hljs !== 'undefined') {
+                preview.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+            }
+        } else {
+            preview.textContent = content;
+        }
+        editPane.style.display = 'none';
+        previewPane.style.display = 'block';
+        editBtn.classList.remove('active');
+        previewBtn.classList.add('active');
+    } else {
+        editPane.style.display = 'block';
+        previewPane.style.display = 'none';
+        editBtn.classList.add('active');
+        previewBtn.classList.remove('active');
+    }
+}
+
+function saveNotes(id) {
+    const notes = document.getElementById('notesEditor').value;
+    const status = document.getElementById('notesSavedStatus');
+    status.textContent = 'Saving…';
+    fetch(`/app/notes/${id}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({notes})
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            const now = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            status.textContent = `Saved ${now}`;
+            status.className = 'notes-saved-status notes-saved-ok';
+            setTimeout(() => { status.textContent = ''; status.className = 'notes-saved-status'; }, 4000);
+        }
+    }).catch(() => { status.textContent = 'Save failed'; status.className = 'notes-saved-status notes-saved-err'; });
+}
+
+// Autosave on inactivity
+document.getElementById('notesEditor').addEventListener('input', function() {
+    clearTimeout(_notesSaveTimer);
+    _notesSaveTimer = setTimeout(() => saveNotes(projectId), 3000);
+});
+
+// ── Milestone UI ──────────────────────────────────────────
+document.getElementById('addMilestoneBtn').addEventListener('click', function() {
+    const form = document.getElementById('addMilestoneForm');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+});
+
+function toggleMilestoneEdit(id) {
+    const el = document.getElementById('milestoneEdit-' + id);
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+document.getElementById('addTaskBtn').addEventListener('click', function() {
+    const form = document.getElementById('addTaskForm');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+});
+document.getElementById('cancelTaskBtn').addEventListener('click', function() {
+    document.getElementById('addTaskForm').style.display = 'none';
+});
+
+// ── GitHub Issues & PRs ───────────────────────────────────
+{% if settings.github_access_token and project.github_repo %}
+(function() {
+    const issuesProjectId = {{ project.id }};
+    let issuesData = [];
+
+    function timeAgoIssue(dateStr) {
+        const diff = (Date.now() - new Date(dateStr)) / 1000;
+        if (diff < 60) return 'just now';
+        if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+        if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+        if (diff < 604800) return `${Math.floor(diff/86400)}d ago`;
+        return new Date(dateStr).toLocaleDateString('en-US', {month:'short', day:'numeric'});
+    }
+
+    function renderIssues(items) {
+        const body = document.getElementById('issuesBody');
+        if (!items || items.length === 0) {
+            body.innerHTML = '<div class="gh-issues-empty">No open issues or PRs 🎉</div>';
+            return;
+        }
+        issuesData = items;
+        let html = '<div class="gh-issues-list">';
+        items.forEach(item => {
+            const badge = item.is_pr
+                ? '<span class="gh-issue-badge gh-pr-badge">PR</span>'
+                : '<span class="gh-issue-badge gh-issue-type-badge">Issue</span>';
+            const labels = item.labels.length
+                ? item.labels.map(l => `<span class="gh-label">${l}</span>`).join('')
+                : '';
+            const importedClass = item.imported ? 'gh-issue-imported' : '';
+            const importedLabel = item.imported ? '✓ Imported' : '+ Import';
+            const importedDisabled = item.imported ? 'disabled' : '';
+            html += `<div class="gh-issue-row ${importedClass}" id="issue-row-${item.number}">
+                <div class="gh-issue-main">
+                    ${badge}
+                    <div class="gh-issue-info">
+                        <a class="gh-issue-title" href="${item.url}" target="_blank" rel="noopener">#${item.number} ${item.title}</a>
+                        <div class="gh-issue-meta">by @${item.user} · ${timeAgoIssue(item.created_at)}${labels ? ' · ' + labels : ''}</div>
+                    </div>
+                </div>
+                <button class="gh-import-btn ${item.imported ? 'gh-import-btn-done' : ''}" onclick="importIssue(${item.number})" id="import-btn-${item.number}" ${importedDisabled}>
+                    ${importedLabel}
+                </button>
+            </div>`;
+        });
+        html += '</div>';
+        body.innerHTML = html;
+    }
+
+    window.loadIssues = function(force) {
+        const body = document.getElementById('issuesBody');
+        body.innerHTML = '<div class="gh-loading"><div class="gh-spinner"></div> Loading…</div>';
+
+        const fetchIssues = fetch(`/app/github/project/${issuesProjectId}/issues${force ? '?force=1' : ''}`)
+            .then(r => r.json());
+        const fetchSync = fetch(`/app/github/project/${issuesProjectId}/sync-closed`, {method: 'POST'})
+            .then(r => r.json()).catch(() => ({synced: []}));
+
+        Promise.all([fetchIssues, fetchSync]).then(([issueData, syncData]) => {
+            if (issueData.error) {
+                body.innerHTML = `<div class="gh-error">Could not load issues: ${issueData.error}</div>`;
+                return;
+            }
+            renderIssues(issueData.items || []);
+            if (syncData.count && syncData.count > 0) {
+                const noun = syncData.count === 1 ? 'task' : 'tasks';
+                const banner = document.createElement('div');
+                banner.className = 'gh-sync-banner';
+                banner.textContent = `↓ ${syncData.count} ${noun} auto-closed — GitHub issues were closed`;
+                body.insertAdjacentElement('afterend', banner);
+                setTimeout(() => banner.remove(), 5000);
+                setTimeout(() => location.reload(), 1200);
+            }
+        }).catch(() => { body.innerHTML = '<div class="gh-error">Failed to load issues.</div>'; });
+    };
+
+    window.importIssue = function(number) {
+        const item = issuesData.find(i => i.number === number);
+        if (!item) return;
+        const btn = document.getElementById(`import-btn-${number}`);
+        btn.disabled = true;
+        btn.textContent = '…';
+        fetch(`/app/github/project/${issuesProjectId}/import-issue`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(item),
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                btn.textContent = '✓ Imported';
+                btn.classList.add('gh-import-btn-done');
+                document.getElementById(`issue-row-${number}`).classList.add('gh-issue-imported');
+                setTimeout(() => location.reload(), 800);
+            } else if (data.error === 'already_imported') {
+                btn.textContent = 'Already added';
+                btn.classList.add('gh-import-btn-done');
+            } else {
+                btn.disabled = false;
+                btn.textContent = '+ Import';
+            }
+        }).catch(() => { btn.disabled = false; btn.textContent = '+ Import'; });
+    };
+
+    loadIssues(false);
+})();
+{% endif %}
+
+// ── GitHub Panel ──────────────────────────────────────────
+{% if settings.github_access_token and project.github_repo %}
+(function() {
+    const ghProjectId = {{ project.id }};
+
+    function renderGH(data) {
+        const el = document.getElementById('ghContent');
+        if (!el) return;
+        if (data.error) { el.innerHTML = `<div class="gh-error">${data.error}</div>`; return; }
+
+        const repo = data.repo || {};
+        const commits = data.commits || [];
+        const issues = data.issues || [];
+        const prs = data.prs || [];
+
+        let html = `<div class="gh-meta-row">`;
+        if (repo.stargazers_count !== undefined) html += `<span class="gh-meta-item">⭐ ${repo.stargazers_count}</span>`;
+        if (repo.forks_count !== undefined) html += `<span class="gh-meta-item">⑂ ${repo.forks_count}</span>`;
+        if (repo.open_issues_count !== undefined) html += `<span class="gh-meta-item">◎ ${repo.open_issues_count} open</span>`;
+        if (repo.language) html += `<span class="gh-meta-item">● ${repo.language}</span>`;
+        html += `</div>`;
+
+        if (commits.length) {
+            html += `<div class="gh-section-label">Recent Commits</div><ul class="gh-commits-list">`;
+            commits.slice(0, 5).forEach(c => {
+                const msg = (c.commit?.message || '').split('\n')[0].slice(0, 72);
+                const sha = c.sha?.slice(0, 7) || '';
+                const author = c.commit?.author?.name || '';
+                html += `<li class="gh-commit-item"><a href="${c.html_url || '#'}" target="_blank" rel="noopener" class="gh-commit-sha">${sha}</a><span class="gh-commit-msg">${msg}</span><span class="gh-commit-author">${author}</span></li>`;
+            });
+            html += `</ul>`;
+        }
+
+        el.innerHTML = html;
+    }
+
+    window.syncGitHub = function() {
+        const btn = document.getElementById('ghSyncBtn');
+        if (btn) btn.textContent = '…';
+        fetch(`/app/github/project/${ghProjectId}/sync`, {method: 'POST'})
+            .then(r => r.json())
+            .then(d => {
+                if (btn) btn.textContent = '↻';
+                fetch(`/app/github/project/${ghProjectId}/data`).then(r => r.json()).then(renderGH);
+            })
+            .catch(() => { if (btn) btn.textContent = '↻'; });
+    };
+
+    fetch(`/app/github/project/${ghProjectId}/data`).then(r => r.json()).then(renderGH)
+        .catch(() => { const el = document.getElementById('ghContent'); if (el) el.innerHTML = '<div class="gh-error">Could not load repo data.</div>'; });
+
+    // Files
+    let _filesPath = '';
+    function renderFiles(items, path) {
+        const body = document.getElementById('filesBody');
+        if (!body) return;
+        if (!items || items.length === 0) { body.innerHTML = '<div class="gh-issues-empty">Empty directory</div>'; return; }
+        let html = '<ul class="files-list">';
+        items.forEach(f => {
+            const icon = f.type === 'dir' ? '📁' : '📄';
+            const click = f.type === 'dir' ? `filesNav('${f.path}')` : `showFile('${f.path}')`;
+            html += `<li class="files-item" onclick="${click}">${icon} <span class="files-name">${f.name}</span>${f.size !== undefined ? `<span class="files-size">${f.size > 1024 ? (f.size/1024).toFixed(1)+'KB' : f.size+'B'}</span>` : ''}</li>`;
+        });
+        html += '</ul>';
+        body.innerHTML = html;
+        _updateBreadcrumb(path, 'filesBreadcrumb', filesNav);
+    }
+    function _updateBreadcrumb(path, elId, navFn) {
+        const bc = document.getElementById(elId);
+        if (!bc) return;
+        const parts = path ? path.split('/') : [];
+        let html = `<span class="files-bc-item files-bc-root" onclick="filesNav('')">root</span>`;
+        let cumPath = '';
+        parts.forEach((p, i) => {
+            cumPath = cumPath ? cumPath + '/' + p : p;
+            const cp = cumPath;
+            html += `<span class="files-bc-sep">/</span><span class="files-bc-item" onclick="filesNav('${cp}')">${p}</span>`;
+        });
+        bc.innerHTML = html;
+    }
+    window.filesNav = function(path) {
+        _filesPath = path;
+        const body = document.getElementById('filesBody');
+        if (body) body.innerHTML = '<div class="gh-loading"><div class="gh-spinner"></div> Loading…</div>';
+        fetch(`/app/github/project/${ghProjectId}/files?path=${encodeURIComponent(path)}`).then(r => r.json()).then(d => {
+            if (d.error) { body.innerHTML = `<div class="gh-error">${d.error}</div>`; return; }
+            renderFiles(d.items || d, path);
+        }).catch(() => { if (body) body.innerHTML = '<div class="gh-error">Failed.</div>'; });
+    };
+    window.filesRefresh = function() { filesNav(_filesPath); };
+    window.showFile = function(path) { window.open(`/app/github/project/${ghProjectId}/file?path=${encodeURIComponent(path)}`, '_blank'); };
+
+    // Init
+    filesNav('');
+
+    // Modal files
+    let _modalPath = '';
+    window.filesNavModal = function(path) {
+        _modalPath = path;
+        const body = document.getElementById('filesModalBody');
+        if (body) body.innerHTML = '<div class="gh-loading"><div class="gh-spinner"></div> Loading…</div>';
+        fetch(`/app/github/project/${ghProjectId}/files?path=${encodeURIComponent(path)}`).then(r => r.json()).then(d => {
+            if (d.error) { body.innerHTML = `<div class="gh-error">${d.error}</div>`; return; }
+            renderFilesModal(d.items || d, path);
+        });
+    };
+    function renderFilesModal(items, path) {
+        const body = document.getElementById('filesModalBody');
+        if (!items || items.length === 0) { body.innerHTML = '<div class="gh-issues-empty">Empty directory</div>'; return; }
+        let html = '<ul class="files-list">';
+        items.forEach(f => {
+            const icon = f.type === 'dir' ? '📁' : '📄';
+            const click = f.type === 'dir' ? `filesNavModal('${f.path}')` : `showFile('${f.path}')`;
+            html += `<li class="files-item" onclick="${click}">${icon} <span class="files-name">${f.name}</span></li>`;
+        });
+        html += '</ul>';
+        body.innerHTML = html;
+        _updateBreadcrumb(path, 'filesBreadcrumbModal', filesNavModal);
+    }
+})();
+{% endif %}
+</script>
+{% endblock %}

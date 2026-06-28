@@ -1,0 +1,30 @@
+# Database — local user data, never share this
+database/*.db
+database/*.db-shm
+database/*.db-wal
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pythonlibs/
+
+# Environment — personal secrets only, NOT github_config.py
+.env
+.env.local
+*.env
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo

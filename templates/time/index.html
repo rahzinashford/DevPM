@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+{% block title %}Time Tracking{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Time Tracking</h1>
+        <p class="page-subtitle">
+            Week of {{ week_start.strftime('%b %d') }} – {{ week_end.strftime('%b %d, %Y') }}
+        </p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('time.index', week=prev_week) }}" class="btn btn-ghost btn-sm">← Prev</a>
+        {% if week_offset != 0 %}
+        <a href="{{ url_for('time.index') }}" class="btn btn-ghost btn-sm">This Week</a>
+        {% endif %}
+        {% if week_offset < 0 %}
+        <a href="{{ url_for('time.index', week=next_week) }}" class="btn btn-ghost btn-sm">Next →</a>
+        {% endif %}
+        <button class="btn btn-primary btn-sm" onclick="openLogModal()">+ Log Time</button>
+    </div>
+</div>
+
+{% if running_entry %}
+<div class="timer-running-banner">
+    <div class="timer-running-left">
+        <span class="timer-pulse"></span>
+        <span>Timer running</span>
+        {% if running_entry.task_id %}
+        <span class="timer-running-task">on task #{{ running_entry.task_id }}</span>
+        {% endif %}
+        <span class="timer-running-elapsed" id="bannerElapsed"
+              data-started="{{ running_entry.started_at.isoformat() }}"></span>
+    </div>
+    <button class="btn btn-sm timer-stop-banner"
+            onclick="stopTimerById({{ running_entry.task_id or 0 }}, {{ running_entry.id }})">■ Stop</button>
+</div>
+{% endif %}
+
+<div class="time-layout">
+
+    <!-- Left: Summary + chart -->
+    <div class="time-sidebar">
+
+        <!-- Weekly total -->
+        <div class="card time-total-card">
+            <div class="time-total-label">Total this week</div>
+            <div class="time-total-value">
+                {% set h = total_seconds // 3600 %}
+                {% set m = (total_seconds % 3600) // 60 %}
+                {{ h }}h {{ m }}m
+            </div>
+        </div>
+
+        <!-- Daily bar chart -->
+        <div class="card">
+            <div class="card-header-simple">Daily breakdown</div>
+            <div class="day-chart">
+                {% set days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+                {% for day_date, day_secs in day_totals.items() %}
+                {% set pct = ((day_secs / max_day * 100) | int) if max_day > 0 else 0 %}
+                {% set dh = day_secs // 3600 %}
+                {% set dm = (day_secs % 3600) // 60 %}
+                <div class="day-bar-col">
+                    <div class="day-bar-wrap" title="{{ dh }}h {{ dm }}m">
+                        <div class="day-bar {% if day_date == today %}day-bar-today{% endif %}"
+                             style="height: {{ [pct, 4]|max }}%"></div>
+                    </div>
+                    <div class="day-bar-label {% if day_date == today %}day-bar-label-today{% endif %}">
+                        {{ days[loop.index0] }}
+                    </div>
+                    {% if day_secs > 0 %}
+                    <div class="day-bar-time">{{ dh }}h{{ dm }}m</div>
+                    {% else %}
+                    <div class="day-bar-time">&nbsp;</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Per-project breakdown -->
+        {% if project_totals %}
+        <div class="card">
+            <div class="card-header-simple">By project</div>
+            <div class="project-time-list">
+                {% for pid, secs in project_totals %}
+                {% set proj = project_map.get(pid) %}
+                {% if proj %}
+                {% set pct = ((secs / max_project * 100) | int) if max_project > 0 else 0 %}
+                {% set ph = secs // 3600 %}
+                {% set pm = (secs % 3600) // 60 %}
+                <div class="project-time-row">
+                    <div class="project-time-top">
+                        <span class="project-dot {{ proj.status_color }}"></span>
+                        <a href="{{ url_for('projects.detail', project_id=proj.id) }}" class="project-time-name">{{ proj.title }}</a>
+                        <span class="project-time-dur">{{ ph }}h {{ pm }}m</span>
+                    </div>
+                    <div class="project-time-bar-bg">
+                        <div class="project-time-bar" style="width: {{ pct }}%"></div>
+                    </div>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <!-- Right: log entries -->
+    <div class="time-main">
+        <div class="card">
+            <div class="card-header-simple">Time log</div>
+            {% if entries %}
+            <div class="time-entries">
+                {% set current_day = namespace(val=None) %}
+                {% for entry in entries %}
+                {% set entry_day = entry.started_at.date() %}
+                {% if entry_day != current_day.val %}
+                {% set current_day.val = entry_day %}
+                <div class="time-entry-day-header">
+                    {{ entry_day.strftime('%A, %b %d') }}
+                </div>
+                {% endif %}
+                <div class="time-entry-row" id="entry-{{ entry.id }}">
+                    <div class="time-entry-left">
+                        {% set proj = project_map.get(entry.project_id) %}
+                        <span class="project-dot {{ proj.status_color if proj else '' }}"></span>
+                        <div class="time-entry-info">
+                            <div class="time-entry-project">{{ proj.title if proj else '—' }}</div>
+                            {% if entry.note %}
+                            <div class="time-entry-note">{{ entry.note }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="time-entry-right">
+                        <span class="time-entry-dur">{{ entry.duration_display }}</span>
+                        <span class="time-entry-time">{{ entry.started_at.strftime('%H:%M') }}</span>
+                        <form action="{{ url_for('time.delete', entry_id=entry.id) }}" method="POST" style="display:inline">
+                            <button type="submit" class="icon-btn icon-btn-danger"
+                                    onclick="return confirm('Delete this entry?')">×</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding: 40px 20px;">
+                <div class="empty-icon">◷</div>
+                <div class="empty-title">No time logged this week</div>
+                <div class="empty-desc">Start a timer on any task, or log time manually.</div>
+                <button class="btn btn-primary btn-sm" style="margin-top: 12px" onclick="openLogModal()">+ Log Time</button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+</div>
+
+<!-- Log Time Modal -->
+<div class="task-modal-overlay" id="logModal" onclick="if(event.target===this)closeLogModal()">
+    <div class="task-modal">
+        <div class="task-modal-header">
+            <h3 class="task-modal-title">Log Time</h3>
+            <button class="task-modal-close" onclick="closeLogModal()">×</button>
+        </div>
+        <form method="POST" action="{{ url_for('time.log') }}">
+            <div class="task-modal-body">
+                <div>
+                    <label class="form-label">Project</label>
+                    <select name="project_id" class="form-input" required>
+                        <option value="">Select a project…</option>
+                        {% for p in projects %}
+                        <option value="{{ p.id }}">{{ p.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="task-modal-row">
+                    <div>
+                        <label class="form-label">Hours</label>
+                        <input type="number" name="hours" min="0" max="23" value="0" class="form-input" placeholder="0">
+                    </div>
+                    <div>
+                        <label class="form-label">Minutes</label>
+                        <input type="number" name="minutes" min="0" max="59" value="30" class="form-input" placeholder="30">
+                    </div>
+                    <div>
+                        <label class="form-label">Date</label>
+                        <input type="date" name="date" class="form-input" value="{{ today.strftime('%Y-%m-%d') }}">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label">Note <span class="text-muted">(optional)</span></label>
+                    <input type="text" name="note" class="form-input" placeholder="What did you work on?">
+                </div>
+            </div>
+            <div class="task-modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="closeLogModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Log Time</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openLogModal() {
+    document.getElementById('logModal').classList.add('active');
+}
+function closeLogModal() {
+    document.getElementById('logModal').classList.remove('active');
+}
+
+// Update running banner elapsed time
+const bannerEl = document.getElementById('bannerElapsed');
+if (bannerEl) {
+    const started = new Date(bannerEl.dataset.started + 'Z');
+    function updateBanner() {
+        const secs = Math.floor((Date.now() - started) / 1000);
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        bannerEl.textContent = h > 0
+            ? `${h}h ${m}m ${s}s`
+            : `${m}m ${s}s`;
+    }
+    updateBanner();
+    setInterval(updateBanner, 1000);
+}
+
+function stopTimerById(taskId, entryId) {
+    if (!taskId) return;
+    fetch('/time/stop/' + taskId, {
+        method: 'POST',
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+    }).then(() => location.reload());
+}
+</script>
+{% endblock %}

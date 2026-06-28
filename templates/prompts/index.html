@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}Prompt Library{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Prompt Library</h1>
+        <p class="page-subtitle">{{ prompts | length }} prompts · {{ categories | length }} categories</p>
+    </div>
+    <a href="{{ url_for('prompts.create') }}" class="btn btn-primary"><i data-lucide="plus"></i> New Prompt</a>
+</div>
+
+<!-- Unified toolbar -->
+<div class="prompts-toolbar-panel">
+
+    <!-- Row 1: Search + Sort -->
+    <div class="ptb-top-row">
+        <form method="GET" class="ptb-search-form" id="promptFilterForm">
+            <span class="ptb-search-icon"><i data-lucide="search"></i></span>
+            <input type="text" name="q" value="{{ search }}" class="ptb-search-input" placeholder="Search prompts…" id="promptSearch" autocomplete="off">
+            {% if category_filter %}<input type="hidden" name="category" value="{{ category_filter }}">{% endif %}
+            {% if sort != 'category' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+            {% if search %}<a href="{{ url_for('prompts.index', sort=sort, category=category_filter) }}" class="ptb-search-clear" title="Clear search">×</a>{% endif %}
+        </form>
+        <div class="ptb-sort-group">
+            <span class="ptb-group-label">Sort</span>
+            <div class="ptb-sort-pills">
+                {% for s, label in [('category','Category'),('popular','Popular'),('recent','Recent')] %}
+                <a href="{{ url_for('prompts.index', sort=s, category=category_filter, q=search) }}"
+                   class="ptb-sort-pill {% if sort == s %}active{% endif %}">{{ label }}</a>
+                {% endfor %}
+                <a href="{{ url_for('prompts.index', favorites='1', sort=sort, category=category_filter, q=search) }}"
+                   class="ptb-sort-pill ptb-pill-star {% if show_favorites %}active{% endif %}">
+                    <i data-lucide="star" style="width:11px;height:11px"></i> Favorites
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Divider -->
+    <div class="ptb-divider"></div>
+
+    <!-- Row 2: Category pills + Project filter -->
+    <div class="ptb-bottom-row">
+        <div class="ptb-categories">
+            <a href="{{ url_for('prompts.index', sort=sort, q=search) }}"
+               class="ptb-cat-pill {% if not category_filter %}active{% endif %}">All</a>
+            {% for cat in categories %}
+            <a href="{{ url_for('prompts.index', category=cat, sort=sort, q=search) }}"
+               class="ptb-cat-pill {% if category_filter == cat %}active{% endif %}">
+                {{ cat }}
+            </a>
+            {% endfor %}
+        </div>
+
+        {% if projects %}
+        <div class="ptb-project-filter">
+            <span class="ptb-group-label"><i data-lucide="layout-grid" style="width:11px;height:11px"></i> Project</span>
+            <div class="ptb-project-chips">
+                {% for proj in projects[:5] %}
+                <a href="{{ url_for('prompts.index', project_id=proj.id, sort=sort, q=search) }}"
+                   class="ptb-project-chip {% if project and project.id == proj.id %}active{% endif %}">
+                    {{ proj.title[:18] }}
+                </a>
+                {% endfor %}
+                {% if project %}
+                <a href="{{ url_for('prompts.index', sort=sort, q=search) }}" class="ptb-project-chip ptb-chip-clear">× Clear</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Recently used strip (inside panel) -->
+    {% if recent_prompts %}
+    <div class="ptb-divider"></div>
+    <div class="ptb-recent-row">
+        <span class="ptb-group-label"><i data-lucide="clock" style="width:11px;height:11px"></i> Recent</span>
+        <div class="ptb-recent-chips">
+            {% for p in recent_prompts %}
+            <button class="ptb-recent-chip" onclick="openPromptModal({{ p.id }})" title="{{ p.title }}">
+                <span class="ptb-chip-cat">{{ p.category[:3].upper() }}</span>
+                {{ p.title[:26] }}{% if p.title|length > 26 %}…{% endif %}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- Suggested for project -->
+{% if suggested and project %}
+<div class="card suggested-prompts-card">
+    <div class="card-header">
+        <h3 class="card-title"><i data-lucide="sparkles" style="width:14px;height:14px;margin-right:4px"></i>Suggested for {{ project.title }}</h3>
+        <div style="display:flex;align-items:center;gap:0.5rem">
+            <span class="badge badge-accent">{{ project.project_type | replace('_',' ') }}</span>
+            <a href="{{ url_for('prompts.index', sort=sort) }}" class="card-link">× Clear project</a>
+        </div>
+    </div>
+    <div class="suggested-grid">
+        {% for p in suggested %}
+        <div class="suggested-prompt-card" onclick="openPromptModal({{ p.id }})">
+            <div class="suggested-cat">{{ p.category }}</div>
+            <div class="suggested-title">{{ p.title }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Main prompts grid -->
+{% if prompts %}
+<div class="prompts-grid" id="promptsGrid">
+    {% for prompt in prompts %}
+    <div class="prompt-card" onclick="openPromptModal({{ prompt.id }})" data-prompt-id="{{ prompt.id }}">
+        <div class="prompt-card-header">
+            <div class="prompt-cat-badge">{{ prompt.category }}</div>
+            <div class="prompt-card-actions" onclick="event.stopPropagation()">
+                {% if prompt.use_count %}
+                <span class="prompt-use-count" title="Used {{ prompt.use_count }} times">{{ prompt.use_count }}×</span>
+                {% endif %}
+                <button class="prompt-fav-btn {% if prompt.is_favorite %}fav-active{% endif %}"
+                        onclick="toggleFavorite({{ prompt.id }}, this)"
+                        title="{{ 'Remove from favorites' if prompt.is_favorite else 'Add to favorites' }}">
+                    <i data-lucide="star"></i>
+                </button>
+            </div>
+        </div>
+        <div class="prompt-card-title">{{ prompt.title }}</div>
+        <div class="prompt-card-desc">{{ prompt.description }}</div>
+        <div class="prompt-card-footer">
+            {% if prompt.tag_list %}
+            <div class="prompt-tags">
+                {% for tag in prompt.tag_list[:3] %}
+                <span class="prompt-tag">#{{ tag }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="prompt-card-meta">
+                {% if prompt.is_builtin %}<span class="prompt-builtin-badge">Built-in</span>{% endif %}
+                {% if prompt.last_used_at %}<span class="prompt-used-at">{{ prompt.last_used_at | timeago }}</span>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-state-icon"><i data-lucide="sparkles"></i></div>
+    <h3>No prompts found</h3>
+    <p>{% if search %}No results for "{{ search }}".{% else %}No prompts match your filters.{% endif %}</p>
+    <a href="{{ url_for('prompts.index') }}" class="btn btn-ghost">Clear filters</a>
+</div>
+{% endif %}
+
+<!-- Prompt detail modal -->
+<div id="promptModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closePromptModal()">
+    <div class="modal-box prompt-modal-box">
+        <div class="modal-header">
+            <div class="prompt-modal-header-left">
+                <div class="prompt-modal-cat" id="modalCategory"></div>
+                <h3 id="modalTitle">Loading…</h3>
+            </div>
+            <button class="modal-close" onclick="closePromptModal()">×</button>
+        </div>
+        <p class="modal-desc" id="modalDescription"></p>
+        <div class="prompt-modal-content-wrap">
+            <pre class="prompt-modal-content" id="modalContent"></pre>
+        </div>
+        <div class="prompt-modal-actions">
+            <button class="btn btn-primary" id="modalCopyBtn" onclick="copyPrompt()">
+                <i data-lucide="copy"></i> Copy
+            </button>
+            <button class="btn btn-ghost" id="modalDuplicateBtn" onclick="duplicatePrompt()">
+                <i data-lucide="copy-plus"></i> Duplicate &amp; Edit
+            </button>
+            <a href="#" class="btn btn-ghost" id="modalEditLink">
+                <i data-lucide="pencil"></i> Edit
+            </a>
+            <button class="btn btn-ghost prompt-fav-btn-modal" id="modalFavBtn" onclick="toggleFavoriteModal()">
+                <i data-lucide="star"></i> Favorite
+            </button>
+        </div>
+        <div class="prompt-modal-tags" id="modalTags"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _currentPromptId = null;
+let _promptsCache = {};
+
+function openPromptModal(id) {
+    _currentPromptId = id;
+    document.getElementById('promptModal').style.display = 'flex';
+
+    if (_promptsCache[id]) {
+        renderModal(_promptsCache[id]);
+        return;
+    }
+
+    fetch('/app/prompts/' + id).then(r => r.json()).then(data => {
+        _promptsCache[id] = data;
+        renderModal(data);
+        fetch('/prompts/' + id + '/use', {method: 'POST'});
+    }).catch(() => {
+        document.getElementById('modalContent').textContent = 'Failed to load prompt.';
+    });
+}
+
+function renderModal(data) {
+    document.getElementById('modalTitle').textContent = data.title;
+    document.getElementById('modalCategory').textContent = data.category;
+    document.getElementById('modalDescription').textContent = data.description || '';
+    document.getElementById('modalContent').textContent = data.content;
+    document.getElementById('modalEditLink').href = '/prompts/' + data.id + '/edit';
+
+    const favBtn = document.getElementById('modalFavBtn');
+    favBtn.classList.toggle('fav-active', !!data.is_favorite);
+
+    const tagsEl = document.getElementById('modalTags');
+    if (data.tags) {
+        tagsEl.innerHTML = data.tags.split(',').filter(Boolean)
+            .map(t => `<span class="prompt-tag">#${t.trim()}</span>`).join('');
+    } else {
+        tagsEl.innerHTML = '';
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function closePromptModal() {
+    document.getElementById('promptModal').style.display = 'none';
+    _currentPromptId = null;
+}
+
+function copyPrompt() {
+    const content = document.getElementById('modalContent').textContent;
+    navigator.clipboard.writeText(content).then(() => {
+        const btn = document.getElementById('modalCopyBtn');
+        btn.textContent = '✓ Copied!';
+        setTimeout(() => {
+            btn.innerHTML = '<i data-lucide="copy"></i> Copy';
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }, 2000);
+    });
+}
+
+function duplicatePrompt() {
+    if (!_currentPromptId) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/prompts/' + _currentPromptId + '/duplicate';
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function toggleFavorite(id, btn) {
+    fetch('/prompts/' + id + '/favorite', {method: 'POST'})
+        .then(r => r.json())
+        .then(data => {
+            btn.classList.toggle('fav-active', data.is_favorite);
+            if (_promptsCache[id]) _promptsCache[id].is_favorite = data.is_favorite;
+        });
+}
+
+function toggleFavoriteModal() {
+    if (!_currentPromptId) return;
+    toggleFavorite(_currentPromptId, document.getElementById('modalFavBtn'));
+}
+
+// Live search
+document.getElementById('promptSearch').addEventListener('input', function() {
+    clearTimeout(this._t);
+    this._t = setTimeout(() => document.getElementById('promptFilterForm').submit(), 500);
+});
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closePromptModal();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Search</h1>
+</div>
+
+<div class="search-page">
+    <form method="GET" action="{{ url_for('main.search') }}" class="search-form">
+        <div class="search-input-wrap">
+            <span class="search-icon-lg"><i data-lucide="search"></i></span>
+            <input type="text" name="q" class="search-input-lg" placeholder="Search projects, tech stack, tags..."
+                   value="{{ query }}" autofocus>
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+    </form>
+
+    {% if query %}
+    <div class="search-results-header">
+        <p class="search-meta">{{ results | length }} result{{ 's' if results | length != 1 }} for "<strong>{{ query }}</strong>"</p>
+    </div>
+
+    {% if results %}
+    <div class="projects-grid">
+        {% for project in results %}
+        <div class="project-card">
+            <div class="project-card-header">
+                <div class="project-card-icon"><i data-lucide="{{ project.type_icon }}"></i></div>
+                <div class="project-card-badges">
+                    <span class="status-badge {{ project.status_color }}">{{ project.status }}</span>
+                    <span class="priority-badge {{ project.priority_color }}">{{ project.priority }}</span>
+                </div>
+            </div>
+            <a href="{{ url_for('projects.detail', project_id=project.id) }}" class="project-card-body">
+                <h3 class="project-card-title">{{ project.title }}</h3>
+                {% if project.description %}
+                <p class="project-card-desc">{{ project.description | truncate(100) }}</p>
+                {% endif %}
+                {% if project.tech_stack_list %}
+                <div class="tech-stack-list">
+                    {% for tech in project.tech_stack_list[:4] %}
+                    <span class="tech-badge">{{ tech }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </a>
+            <div class="project-card-footer">
+                <div class="progress-section">
+                    <div class="progress-bar-wrap">
+                        <div class="progress-bar" style="width: {{ project.progress }}%"></div>
+                    </div>
+                    <span class="progress-label">{{ project.progress }}%</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon"><i data-lucide="search-x"></i></div>
+        <h3>No results found</h3>
+        <p>Try a different search term</p>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

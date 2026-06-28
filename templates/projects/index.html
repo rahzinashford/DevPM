@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Projects</h1>
+        <p class="page-subtitle">{{ projects | length }} project{{ 's' if projects | length != 1 }}</p>
+    </div>
+    <div class="page-header-actions">
+        <div class="view-toggle">
+            <button class="view-btn" id="viewBtnGrid" title="Grid view"><i data-lucide="layout-grid"></i></button>
+            <button class="view-btn" id="viewBtnList" title="List view"><i data-lucide="list"></i></button>
+        </div>
+        <a href="{{ url_for('projects.create') }}" class="btn btn-primary"><i data-lucide="plus"></i> New Project</a>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+    <form method="GET" action="{{ url_for('projects.index') }}" class="filter-form" id="filterForm">
+        <div class="filter-group">
+            <select name="status" class="filter-select" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                {% for s in statuses %}
+                <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s | capitalize }}</option>
+                {% endfor %}
+            </select>
+            <select name="priority" class="filter-select" onchange="this.form.submit()">
+                <option value="">All Priorities</option>
+                {% for p in priorities %}
+                <option value="{{ p }}" {% if priority_filter == p %}selected{% endif %}>{{ p | capitalize }}</option>
+                {% endfor %}
+            </select>
+            <select name="type" class="filter-select" onchange="this.form.submit()">
+                <option value="">All Types</option>
+                <option value="website" {% if type_filter == 'website' %}selected{% endif %}>Website</option>
+                <option value="web_app" {% if type_filter == 'web_app' %}selected{% endif %}>Web App</option>
+                <option value="mobile_app" {% if type_filter == 'mobile_app' %}selected{% endif %}>Mobile App</option>
+                <option value="saas" {% if type_filter == 'saas' %}selected{% endif %}>SaaS</option>
+                <option value="api" {% if type_filter == 'api' %}selected{% endif %}>API</option>
+                <option value="ai_ml" {% if type_filter == 'ai_ml' %}selected{% endif %}>AI/ML</option>
+                <option value="other" {% if type_filter == 'other' %}selected{% endif %}>Other</option>
+            </select>
+            <select name="sort" class="filter-select" onchange="this.form.submit()">
+                <option value="updated" {% if sort == 'updated' %}selected{% endif %}>Last Updated</option>
+                <option value="created" {% if sort == 'created' %}selected{% endif %}>Created</option>
+                <option value="deadline" {% if sort == 'deadline' %}selected{% endif %}>Deadline</option>
+                <option value="priority" {% if sort == 'priority' %}selected{% endif %}>Priority</option>
+                <option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <label class="checkbox-label">
+                <input type="checkbox" name="archived" value="1" {% if show_archived %}checked{% endif %} onchange="this.form.submit()">
+                <span>Show archived</span>
+            </label>
+            {% if status_filter or priority_filter or type_filter %}
+            <a href="{{ url_for('projects.index') }}" class="btn btn-ghost btn-sm">Clear filters</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+{% if projects %}
+<div class="projects-grid" id="projectsGrid">
+    {% for project in projects %}
+    <div class="project-card {% if project.is_overdue %}project-card-overdue{% endif %}">
+        <div class="project-card-header">
+            <div class="project-card-icon"><i data-lucide="{{ project.type_icon }}"></i></div>
+            <div class="project-card-badges">
+                <span class="status-badge {{ project.status_color }}">{{ project.status }}</span>
+                <span class="priority-badge {{ project.priority_color }}">{{ project.priority }}</span>
+            </div>
+            <div class="project-card-menu">
+                <button class="icon-btn" onclick="toggleMenu({{ project.id }})"><i data-lucide="more-horizontal"></i></button>
+                <div class="dropdown-menu" id="menu-{{ project.id }}">
+                    <a href="{{ url_for('projects.edit', project_id=project.id) }}">Edit</a>
+                    <form action="{{ url_for('projects.archive', project_id=project.id) }}" method="POST">
+                        <button type="submit">{{ 'Unarchive' if project.archived else 'Archive' }}</button>
+                    </form>
+                    <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST" onsubmit="return confirm('Delete {{ project.title }}? This cannot be undone.')">
+                        <button type="submit" class="text-danger">Delete</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <a href="{{ url_for('projects.detail', project_id=project.id) }}" class="project-card-body">
+            <h3 class="project-card-title">{{ project.title }}</h3>
+            {% if project.description %}
+            <p class="project-card-desc">{{ project.description | truncate(80) }}</p>
+            {% endif %}
+
+            {% if project.tech_stack_list %}
+            <div class="tech-stack-list">
+                {% for tech in project.tech_stack_list[:4] %}
+                <span class="tech-badge">{{ tech }}</span>
+                {% endfor %}
+                {% if project.tech_stack_list | length > 4 %}
+                <span class="tech-badge tech-badge-more">+{{ project.tech_stack_list | length - 4 }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </a>
+
+        <div class="project-card-footer">
+            <div class="progress-section">
+                <div class="progress-bar-wrap">
+                    <div class="progress-bar" style="width: {{ project.progress }}%"></div>
+                </div>
+                <span class="progress-label">{{ project.progress }}%</span>
+            </div>
+            <div class="project-card-meta">
+                <span>{{ project.completed_task_count }}/{{ project.task_count }} tasks</span>
+                {% if project.deadline %}
+                <span class="{% if project.is_overdue %}text-danger{% endif %}">
+                    {{ 'Overdue' if project.is_overdue else 'Due ' ~ project.deadline.strftime('%b %d') }}
+                </span>
+                {% endif %}
+                <span class="text-muted">{{ project.updated_at | timeago }}</span>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon"><i data-lucide="folder-open"></i></div>
+    <h3>No projects found</h3>
+    <p>{% if status_filter or priority_filter or type_filter %}Try adjusting your filters{% else %}Start building something new{% endif %}</p>
+    {% if not status_filter and not priority_filter and not type_filter %}
+    <a href="{{ url_for('projects.create') }}" class="btn btn-primary">Create your first project</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleMenu(id) {
+    document.querySelectorAll('.dropdown-menu').forEach(m => {
+        if (m.id !== `menu-${id}`) m.classList.remove('open');
+    });
+    document.getElementById(`menu-${id}`).classList.toggle('open');
+}
+document.addEventListener('click', function(e) {
+    if (!e.target.closest('.project-card-menu')) {
+        document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
+    }
+});
+</script>
+{% endblock %}

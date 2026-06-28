@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Focus Mode{% endblock %}
+
+{% block content %}
+<div class="focus-page">
+    <div class="focus-header">
+        <div class="focus-header-left">
+            <div class="focus-icon"><i data-lucide="crosshair"></i></div>
+            <div>
+                <h1 class="focus-title">Focus Mode</h1>
+                <p class="focus-date">{{ today.strftime('%A, %B %d') }}</p>
+            </div>
+        </div>
+        <div class="focus-header-right">
+            {% if projects %}
+            <select class="form-input form-input-sm focus-project-filter" onchange="location.href='/focus/?project_id='+this.value">
+                <option value="">All Projects</option>
+                {% for p in projects %}
+                <option value="{{ p.id }}" {% if p.id == project_id %}selected{% endif %}>{{ p.title }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <button class="pomo-trigger-btn" id="pomodoroTrigger" style="display:inline-flex;align-items:center;gap:0.4rem;">
+                <i data-lucide="timer"></i> Pomodoro
+            </button>
+        </div>
+    </div>
+
+    <!-- Progress bar for today -->
+    {% if total_today > 0 %}
+    <div class="focus-progress-wrap">
+        <div class="focus-progress-bar">
+            <div class="focus-progress-fill" style="width: {{ (done_today / (done_today + total_today) * 100) | int }}%"></div>
+        </div>
+        <span class="focus-progress-label">{{ done_today }} done · {{ total_today }} remaining today</span>
+    </div>
+    {% endif %}
+
+    <!-- Running timer -->
+    {% if running_entry %}
+    <div class="focus-timer-banner">
+        <i data-lucide="play-circle"></i>
+        Timer running on <strong>{{ running_entry.task.title if running_entry.task else 'Unknown task' }}</strong>
+        <span class="focus-timer-elapsed" id="focusTimerElapsed" data-started="{{ running_entry.started_at.isoformat() }}"></span>
+    </div>
+    {% endif %}
+
+    <div class="focus-layout">
+        <!-- Today's tasks -->
+        <div class="focus-main">
+            <div class="focus-section-header">
+                <h2 class="focus-section-title">
+                    <i data-lucide="target"></i>
+                    Today's Tasks
+                    {% if today_tasks %}<span class="badge badge-accent">{{ today_tasks | length }}</span>{% endif %}
+                </h2>
+                <div class="focus-section-actions">
+                    <a href="{{ url_for('projects.index') }}" class="btn btn-ghost btn-sm">+ Add Task</a>
+                </div>
+            </div>
+
+            {% if today_tasks %}
+            <div class="focus-task-list" id="focusTaskList">
+                {% for task in today_tasks %}
+                <div class="focus-task-card {% if task.priority == 'critical' %}focus-task-critical{% elif task.priority == 'high' %}focus-task-high{% endif %}" id="focus-task-{{ task.id }}">
+                    <div class="focus-task-left">
+                        <button class="focus-checkbox" onclick="completeTask({{ task.id }}, this)" title="Complete task">
+                            <i data-lucide="check"></i>
+                        </button>
+                    </div>
+                    <div class="focus-task-body">
+                        <div class="focus-task-title">{{ task.title }}</div>
+                        <div class="focus-task-meta">
+                            <a href="{{ url_for('projects.detail', project_id=task.project_id) }}" class="focus-task-project">
+                                <span class="project-dot {{ task.project.status_color }}"></span>
+                                {{ task.project.title }}
+                            </a>
+                            <span class="priority-badge {{ task.priority_color }} priority-badge-xs">{{ task.priority }}</span>
+                            {% if task.due_date %}
+                            <span class="task-due {% if task.is_overdue %}text-danger{% endif %}">
+                                {{ 'Overdue' if task.is_overdue else task.due_date.strftime('%b %d') }}
+                            </span>
+                            {% endif %}
+                            {% if task.milestone %}
+                            <span class="focus-milestone-tag"><i data-lucide="flag" style="width:10px;height:10px"></i> {{ task.milestone.title }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="focus-task-actions">
+                        <button class="icon-btn timer-btn"
+                                data-task-id="{{ task.id }}"
+                                data-running="false"
+                                title="Start timer"
+                                onclick="toggleTimer({{ task.id }}, this)">▷</button>
+                        <span class="timer-display" id="timerDisplay-{{ task.id }}" style="display:none"></span>
+                        <button class="focus-pin-btn {% if task.is_today %}pinned{% endif %}"
+                                onclick="pinTask({{ task.id }}, this)"
+                                title="{{ 'Unpin from today' if task.is_today else 'Pin to today' }}">
+                            <i data-lucide="bookmark"></i>
+                        </button>
+                        <a href="{{ url_for('projects.detail', project_id=task.project_id) }}" class="icon-btn" title="Open project">
+                            <i data-lucide="external-link"></i>
+                        </a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="focus-empty">
+                <div class="focus-empty-icon"><i data-lucide="sun"></i></div>
+                <h3>No tasks for today</h3>
+                <p>Pin tasks from your projects to focus on them here, or tasks due today will appear automatically.</p>
+                <a href="{{ url_for('projects.index') }}" class="btn btn-primary">Go to Projects</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Right panel: overdue + quick pins -->
+        <div class="focus-sidebar">
+            {% if overdue_tasks %}
+            <div class="focus-widget focus-widget-danger">
+                <div class="focus-widget-header">
+                    <i data-lucide="alert-triangle"></i> Overdue
+                    <span class="badge badge-danger">{{ overdue_tasks | length }}</span>
+                </div>
+                <ul class="focus-widget-list">
+                    {% for task in overdue_tasks[:8] %}
+                    <li class="focus-widget-item" id="focus-overdue-{{ task.id }}">
+                        <button class="focus-check-sm" onclick="completeTask({{ task.id }}, this, true)" title="Complete">
+                            <i data-lucide="check"></i>
+                        </button>
+                        <div class="focus-widget-item-body">
+                            <div class="focus-widget-item-title">{{ task.title }}</div>
+                            <div class="focus-widget-item-meta">{{ task.project.title }} · {{ task.due_date | datefmt if task.due_date }}</div>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
+            <!-- Quick stats -->
+            <div class="focus-widget">
+                <div class="focus-widget-header">
+                    <i data-lucide="bar-chart-2"></i> Today's Progress
+                </div>
+                <div class="focus-stats-grid">
+                    <div class="focus-stat">
+                        <div class="focus-stat-value">{{ done_today }}</div>
+                        <div class="focus-stat-label">Completed</div>
+                    </div>
+                    <div class="focus-stat">
+                        <div class="focus-stat-value">{{ total_today }}</div>
+                        <div class="focus-stat-label">Remaining</div>
+                    </div>
+                    <div class="focus-stat">
+                        <div class="focus-stat-value">{{ overdue_tasks | length }}</div>
+                        <div class="focus-stat-label">Overdue</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pomodoro quick-start hint -->
+            <div class="focus-widget focus-pomo-hint">
+                <div class="focus-widget-header">
+                    <i data-lucide="timer"></i> Pomodoro Sessions
+                </div>
+                <p class="focus-pomo-desc">Start a Pomodoro to stay in the zone. Completed sessions are logged as time entries automatically.</p>
+                <button class="btn btn-primary btn-sm w-full" onclick="document.getElementById('pomodoroTrigger').click()">
+                    <i data-lucide="play"></i> Start Focus Session
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function completeTask(taskId, btn, isOverdue) {
+    const card = isOverdue
+        ? document.getElementById('focus-overdue-' + taskId)
+        : document.getElementById('focus-task-' + taskId);
+    if (!card) return;
+
+    btn.disabled = true;
+    fetch('/focus/complete/' + taskId, {
+        method: 'POST',
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            card.classList.add('focus-task-done');
+            setTimeout(() => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateX(20px)';
+                setTimeout(() => card.remove(), 300);
+            }, 400);
+        }
+    }).catch(() => { btn.disabled = false; });
+}
+
+function pinTask(taskId, btn) {
+    fetch('/focus/pin/' + taskId, {
+        method: 'POST',
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            btn.classList.toggle('pinned', data.is_today);
+            btn.title = data.is_today ? 'Unpin from today' : 'Pin to today';
+        }
+    });
+}
+
+// Timer display for running entry
+(function() {
+    const el = document.getElementById('focusTimerElapsed');
+    if (!el) return;
+    const startedAt = new Date(el.dataset.started + (el.dataset.started.endsWith('Z') ? '' : 'Z'));
+    function tick() {
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        el.textContent = h > 0
+            ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
+            : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+    tick();
+    setInterval(tick, 1000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}New Prompt{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('prompts.index') }}">Prompts</a>
+        <span>/</span>
+        <span>New Prompt</span>
+    </div>
+</div>
+
+<div class="form-page">
+    <div class="card form-card">
+        <div class="card-header">
+            <h2 class="card-title">Create Prompt</h2>
+        </div>
+        <form method="POST" action="{{ url_for('prompts.create') }}">
+            <div class="form-group">
+                <label class="form-label">Title <span class="required">*</span></label>
+                <input type="text" name="title" class="form-input" value="{{ form.get('title', '') }}" required autofocus>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Category <span class="required">*</span></label>
+                <input type="text" name="category" class="form-input" value="{{ form.get('category', '') }}"
+                       list="category-list" required placeholder="e.g. Backend, UI/UX, Security...">
+                <datalist id="category-list">
+                    {% for cat in categories %}
+                    <option value="{{ cat }}">
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <input type="text" name="description" class="form-input" value="{{ form.get('description', '') }}"
+                       placeholder="One-line description of when to use this prompt">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Content <span class="required">*</span></label>
+                <textarea name="content" class="form-input notes-editor-md" rows="12" required
+                          placeholder="Write your prompt here. Use [brackets] for placeholders the user fills in.">{{ form.get('content', '') }}</textarea>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tags</label>
+                <input type="text" name="tags" class="form-input" value="{{ form.get('tags', '') }}"
+                       placeholder="e.g. api-design,backend,rest (comma-separated)">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Project type hints</label>
+                <input type="text" name="project_type_hint" class="form-input" value="{{ form.get('project_type_hint', '') }}"
+                       placeholder="e.g. web_app,saas,api (for suggested prompts feature)">
+            </div>
+            <div class="form-actions">
+                <a href="{{ url_for('prompts.index') }}" class="btn btn-ghost">Cancel</a>
+                <button type="submit" class="btn btn-primary">Create Prompt</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

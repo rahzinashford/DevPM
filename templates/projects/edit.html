@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ project.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('projects.index') }}">Projects</a>
+        <span>/</span>
+        <a href="{{ url_for('projects.detail', project_id=project.id) }}">{{ project.title }}</a>
+        <span>/</span>
+        <span>Edit</span>
+    </div>
+</div>
+
+<div class="form-page">
+    <div class="card form-card">
+        <h2 class="form-card-title">Edit Project</h2>
+
+        <form method="POST" action="{{ url_for('projects.edit', project_id=project.id) }}" class="project-form">
+            <input type="hidden" name="icon" id="selectedIcon" value="{{ project.icon or '' }}">
+
+            <div class="form-section">
+                <h3 class="form-section-title">Project Icon</h3>
+                <div class="icon-picker-trigger-wrap">
+                    <button type="button" class="icon-picker-trigger" id="iconPickerTrigger">
+                        <span class="icon-picker-preview" id="iconPickerPreview">
+                            <i data-lucide="{{ project.type_icon }}" id="iconPickerPreviewIcon"></i>
+                        </span>
+                        <span class="icon-picker-label" id="iconPickerLabel">{{ project.icon or project.type_icon | replace('-', ' ') | title }}</span>
+                        <i data-lucide="chevron-down" class="icon-picker-chevron"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Basic Info</h3>
+                <div class="form-group">
+                    <label class="form-label">Project Title <span class="required">*</span></label>
+                    <input type="text" name="title" class="form-input" value="{{ project.title }}" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description</label>
+                    <textarea name="description" class="form-input" rows="3">{{ project.description }}</textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Status</label>
+                        <select name="status" class="form-input">
+                            {% for s in statuses %}
+                            <option value="{{ s }}" {% if project.status == s %}selected{% endif %}>{{ s | capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Priority</label>
+                        <select name="priority" class="form-input">
+                            {% for p in priorities %}
+                            <option value="{{ p }}" {% if project.priority == p %}selected{% endif %}>{{ p | capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Project Type</label>
+                        <select name="project_type" class="form-input">
+                            <option value="website" {% if project.project_type == 'website' %}selected{% endif %}>Website</option>
+                            <option value="web_app" {% if project.project_type == 'web_app' %}selected{% endif %}>Web App</option>
+                            <option value="mobile_app" {% if project.project_type == 'mobile_app' %}selected{% endif %}>Mobile App</option>
+                            <option value="desktop_software" {% if project.project_type == 'desktop_software' %}selected{% endif %}>Desktop Software</option>
+                            <option value="saas" {% if project.project_type == 'saas' %}selected{% endif %}>SaaS</option>
+                            <option value="api" {% if project.project_type == 'api' %}selected{% endif %}>API</option>
+                            <option value="cybersecurity" {% if project.project_type == 'cybersecurity' %}selected{% endif %}>Cybersecurity</option>
+                            <option value="ai_ml" {% if project.project_type == 'ai_ml' %}selected{% endif %}>AI/ML</option>
+                            <option value="other" {% if project.project_type == 'other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Progress (%)</label>
+                        <input type="number" name="progress" class="form-input" min="0" max="100" value="{{ project.progress }}">
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Timeline</h3>
+                <div class="form-row">
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Start Date</label>
+                        <input type="date" name="start_date" class="form-input" value="{{ project.start_date.strftime('%Y-%m-%d') if project.start_date else '' }}">
+                    </div>
+                    <div class="form-group form-group-half">
+                        <label class="form-label">Deadline</label>
+                        <input type="date" name="deadline" class="form-input" value="{{ project.deadline.strftime('%Y-%m-%d') if project.deadline else '' }}">
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Technical Details</h3>
+                <div class="form-group">
+                    <label class="form-label">Tech Stack</label>
+                    <input type="text" name="tech_stack" class="form-input" value="{{ project.tech_stack }}" placeholder="React, Node.js, PostgreSQL">
+                    <span class="form-hint">Comma-separated list of technologies</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tags</label>
+                    <input type="text" name="tags" class="form-input" value="{{ project.tags }}" placeholder="saas, indie-hacker">
+                    <span class="form-hint">Comma-separated tags</span>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Links</h3>
+                <div class="form-group">
+                    <label class="form-label">GitHub Repository</label>
+                    <input type="url" name="github_link" class="form-input" value="{{ project.github_link }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Deployment / Live URL</label>
+                    <input type="url" name="deployment_link" class="form-input" value="{{ project.deployment_link }}">
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Notes</h3>
+                <div class="form-group">
+                    <textarea name="notes" class="form-input" rows="4">{{ project.notes }}</textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a href="{{ url_for('projects.detail', project_id=project.id) }}" class="btn btn-ghost">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save Changes <i data-lucide="arrow-right"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Icon Picker Modal -->
+<div class="icon-picker-modal-overlay" id="iconPickerOverlay" style="display:none">
+    <div class="icon-picker-modal">
+        <div class="icon-picker-modal-header">
+            <h3 class="icon-picker-modal-title">Choose an Icon</h3>
+            <button type="button" class="icon-picker-modal-close" id="iconPickerClose"><i data-lucide="x"></i></button>
+        </div>
+        <div class="icon-picker-search-wrap">
+            <i data-lucide="search" class="icon-picker-search-icon"></i>
+            <input type="text" class="icon-picker-search" id="iconPickerSearch" placeholder="Search icons...">
+        </div>
+        <div class="icon-picker-grid" id="iconPickerGrid"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ICON_LIST = [
+    { name: 'folder', label: 'Folder' },
+    { name: 'folder-open', label: 'Folder Open' },
+    { name: 'folder-git-2', label: 'Git Folder' },
+    { name: 'globe', label: 'Globe' },
+    { name: 'zap', label: 'Zap' },
+    { name: 'smartphone', label: 'Mobile' },
+    { name: 'monitor', label: 'Desktop' },
+    { name: 'cloud', label: 'Cloud' },
+    { name: 'plug', label: 'API' },
+    { name: 'shield', label: 'Security' },
+    { name: 'bot', label: 'AI / Bot' },
+    { name: 'package', label: 'Package' },
+    { name: 'code-2', label: 'Code' },
+    { name: 'code', label: 'Code Block' },
+    { name: 'terminal', label: 'Terminal' },
+    { name: 'git-branch', label: 'Git Branch' },
+    { name: 'git-fork', label: 'Git Fork' },
+    { name: 'git-merge', label: 'Git Merge' },
+    { name: 'database', label: 'Database' },
+    { name: 'server', label: 'Server' },
+    { name: 'cpu', label: 'CPU' },
+    { name: 'bug', label: 'Bug' },
+    { name: 'file-code', label: 'File Code' },
+    { name: 'file-json', label: 'JSON' },
+    { name: 'webhook', label: 'Webhook' },
+    { name: 'wifi', label: 'Wifi' },
+    { name: 'layout-dashboard', label: 'Dashboard' },
+    { name: 'layout-template', label: 'Template' },
+    { name: 'palette', label: 'Design' },
+    { name: 'image', label: 'Image' },
+    { name: 'layers', label: 'Layers' },
+    { name: 'component', label: 'Component' },
+    { name: 'rocket', label: 'Rocket' },
+    { name: 'target', label: 'Target' },
+    { name: 'trending-up', label: 'Growth' },
+    { name: 'bar-chart-2', label: 'Analytics' },
+    { name: 'pie-chart', label: 'Pie Chart' },
+    { name: 'calendar', label: 'Calendar' },
+    { name: 'clock', label: 'Clock' },
+    { name: 'timer', label: 'Timer' },
+    { name: 'bookmark', label: 'Bookmark' },
+    { name: 'star', label: 'Star' },
+    { name: 'heart', label: 'Heart' },
+    { name: 'award', label: 'Award' },
+    { name: 'trophy', label: 'Trophy' },
+    { name: 'flag', label: 'Flag' },
+    { name: 'tag', label: 'Tag' },
+    { name: 'briefcase', label: 'Briefcase' },
+    { name: 'building-2', label: 'Company' },
+    { name: 'home', label: 'Home' },
+    { name: 'tool', label: 'Tool' },
+    { name: 'wrench', label: 'Wrench' },
+    { name: 'settings', label: 'Settings' },
+    { name: 'lock', label: 'Lock' },
+    { name: 'key', label: 'Key' },
+    { name: 'search', label: 'Search' },
+    { name: 'filter', label: 'Filter' },
+    { name: 'video', label: 'Video' },
+    { name: 'mic', label: 'Mic' },
+    { name: 'camera', label: 'Camera' },
+    { name: 'music', label: 'Music' },
+    { name: 'radio', label: 'Radio' },
+    { name: 'mail', label: 'Email' },
+    { name: 'message-circle', label: 'Chat' },
+    { name: 'send', label: 'Send' },
+    { name: 'bell', label: 'Notifications' },
+    { name: 'user', label: 'User' },
+    { name: 'users', label: 'Team' },
+    { name: 'map', label: 'Map' },
+    { name: 'map-pin', label: 'Location' },
+    { name: 'shopping-cart', label: 'Commerce' },
+    { name: 'credit-card', label: 'Payments' },
+    { name: 'dollar-sign', label: 'Finance' },
+    { name: 'box', label: 'Box' },
+    { name: 'archive', label: 'Archive' },
+    { name: 'inbox', label: 'Inbox' },
+    { name: 'file-text', label: 'Docs' },
+    { name: 'book-open', label: 'Book' },
+    { name: 'newspaper', label: 'Blog' },
+    { name: 'graduation-cap', label: 'Learning' },
+    { name: 'lightbulb', label: 'Ideas' },
+    { name: 'sparkles', label: 'AI Magic' },
+    { name: 'atom', label: 'Atom' },
+    { name: 'activity', label: 'Activity' },
+    { name: 'layout-grid', label: 'Grid' },
+];
+
+let currentIcon = document.getElementById('selectedIcon').value || '{{ project.type_icon }}';
+
+function buildIconGrid(filter) {
+    const grid = document.getElementById('iconPickerGrid');
+    const icons = filter
+        ? ICON_LIST.filter(i => i.label.toLowerCase().includes(filter.toLowerCase()) || i.name.includes(filter.toLowerCase()))
+        : ICON_LIST;
+
+    grid.innerHTML = icons.map(ic => `
+        <button type="button" class="icon-option ${currentIcon === ic.name ? 'selected' : ''}"
+                data-icon="${ic.name}" title="${ic.label}" onclick="selectIcon('${ic.name}')">
+            <i data-lucide="${ic.name}"></i>
+            <span>${ic.label}</span>
+        </button>
+    `).join('');
+
+    if (typeof lucide !== 'undefined') lucide.createIcons({ el: grid });
+}
+
+function selectIcon(name) {
+    currentIcon = name;
+    document.getElementById('selectedIcon').value = name;
+
+    const previewEl = document.getElementById('iconPickerPreviewIcon');
+    previewEl.setAttribute('data-lucide', name);
+    if (typeof lucide !== 'undefined') lucide.createIcons({ el: previewEl.parentElement });
+
+    document.getElementById('iconPickerLabel').textContent = ICON_LIST.find(i => i.name === name)?.label || name;
+
+    document.querySelectorAll('.icon-option').forEach(b => b.classList.toggle('selected', b.dataset.icon === name));
+
+    setTimeout(() => {
+        document.getElementById('iconPickerOverlay').style.display = 'none';
+    }, 150);
+}
+
+document.getElementById('iconPickerTrigger').addEventListener('click', () => {
+    const overlay = document.getElementById('iconPickerOverlay');
+    overlay.style.display = 'flex';
+    buildIconGrid('');
+    document.getElementById('iconPickerSearch').focus();
+});
+
+document.getElementById('iconPickerClose').addEventListener('click', () => {
+    document.getElementById('iconPickerOverlay').style.display = 'none';
+});
+
+document.getElementById('iconPickerOverlay').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.style.display = 'none';
+});
+
+document.getElementById('iconPickerSearch').addEventListener('input', (e) => {
+    buildIconGrid(e.target.value);
+});
+</script>
+{% endblock %}

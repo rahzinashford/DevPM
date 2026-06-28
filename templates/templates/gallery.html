@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Project Templates{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('projects.index') }}">Projects</a>
+        <span>/</span>
+        <span>Templates</span>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('projects.create') }}" class="btn btn-ghost btn-sm">+ Blank Project</a>
+    </div>
+</div>
+
+<div class="templates-page">
+    <div class="templates-hero">
+        <h1 class="templates-hero-title">Project Templates</h1>
+        <p class="templates-hero-sub">Start with a structure instead of a blank slate. Pick a template, name your project, and get pre-loaded tasks and notes in seconds.</p>
+    </div>
+
+    <!-- Built-in Templates -->
+    <div class="templates-section">
+        <div class="templates-section-header">
+            <h2 class="templates-section-title">⚡ Built-in Starters</h2>
+            <span class="templates-section-badge">Includes downloadable ZIP</span>
+        </div>
+        <div class="templates-grid">
+            {% for tmpl in builtin_templates %}
+            <div class="template-card">
+                <div class="template-card-top">
+                    <div class="template-icon">{{ tmpl.icon }}</div>
+                    <span class="template-difficulty difficulty-{{ tmpl.difficulty_color }}">{{ tmpl.difficulty }}</span>
+                </div>
+                <h3 class="template-name">{{ tmpl.name }}</h3>
+                <p class="template-desc">{{ tmpl.description }}</p>
+
+                <div class="template-features">
+                    {% for f in tmpl.features %}
+                    <span class="template-feature-tag">{{ f }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="template-tech">
+                    {% for tech in tmpl.tech_stack_list[:4] %}
+                    <span class="tech-badge">{{ tech }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="template-task-preview">
+                    <span class="template-task-count">{{ tmpl.task_list | length }} tasks included</span>
+                </div>
+
+                <div class="template-actions">
+                    <a href="{{ url_for('templates.detail', slug=tmpl.slug) }}" class="btn btn-ghost btn-sm">Preview</a>
+                    <a href="{{ url_for('templates.detail', slug=tmpl.slug) }}" class="btn btn-primary btn-sm">Use Template →</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- User Templates -->
+    <div class="templates-section">
+        <div class="templates-section-header">
+            <h2 class="templates-section-title">📁 My Saved Templates</h2>
+            {% if user_templates %}
+            <span class="templates-section-badge">{{ user_templates | length }} template{{ 's' if user_templates | length != 1 }}</span>
+            {% endif %}
+        </div>
+
+        {% if user_templates %}
+        <div class="templates-grid">
+            {% for tmpl in user_templates %}
+            <div class="template-card template-card-user">
+                <div class="template-card-top">
+                    <div class="template-icon">{% if tmpl.is_emoji_icon %}{{ tmpl.icon }}{% else %}<i data-lucide="{{ tmpl.icon }}"></i>{% endif %}</div>
+                    <span class="template-difficulty difficulty-purple">Custom</span>
+                </div>
+                <h3 class="template-name">{{ tmpl.name }}</h3>
+                {% if tmpl.description %}
+                <p class="template-desc">{{ tmpl.description[:100] }}{% if tmpl.description | length > 100 %}…{% endif %}</p>
+                {% endif %}
+
+                <div class="template-tech">
+                    {% for tech in tmpl.tech_stack_list[:3] %}
+                    <span class="tech-badge">{{ tech }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="template-task-preview">
+                    <span class="template-task-count">{{ tmpl.task_list | length }} tasks</span>
+                    <span class="template-saved-date">Saved {{ tmpl.created_at | timeago }}</span>
+                </div>
+
+                <div class="template-actions">
+                    <form method="POST" action="{{ url_for('templates.delete_template', template_id=tmpl.id) }}"
+                          onsubmit="return confirm('Delete this template?')">
+                        <button type="submit" class="btn btn-ghost btn-sm btn-danger-ghost">Delete</button>
+                    </form>
+                    <a href="{{ url_for('templates.detail', slug=tmpl.slug) }}" class="btn btn-primary btn-sm">Use →</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="templates-empty">
+            <div class="templates-empty-icon">📋</div>
+            <p class="templates-empty-title">No saved templates yet</p>
+            <p class="templates-empty-sub">Open any project and click <strong>Save as Template</strong> to build your personal library.</p>
+            <a href="{{ url_for('projects.index') }}" class="btn btn-ghost btn-sm">Go to Projects →</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,483 @@
+{% extends 'base.html' %}
+{% block title %}Kanban Board{% endblock %}
+
+{% block content %}
+
+{# ── Macro defined first so it can be called in the columns below ── #}
+{% macro kanban_card(task) %}
+{% set proj = project_map.get(task.project_id) %}
+<div class="kanban-card {% if task.status == 'done' %}kanban-card-done{% endif %}"
+     draggable="true"
+     data-task-id="{{ task.id }}"
+     data-status="{{ task.status }}"
+     data-overdue="{{ 'true' if task.is_overdue and task.status != 'done' else 'false' }}"
+     ondragstart="onDragStart(event)"
+     ondragend="onDragEnd(event)"
+     onclick="onCardClick(event, '{{ task.id }}')">
+
+    <div class="kanban-card-top">
+        <span class="priority-badge priority-{{ task.priority }}">{{ task.priority }}</span>
+        {% if task.is_overdue and task.status != 'done' %}
+        <span class="kanban-overdue-badge">overdue</span>
+        {% endif %}
+    </div>
+
+    <div class="kanban-card-title {% if task.status == 'done' %}kanban-card-title-done{% endif %}">
+        {{ task.title }}
+    </div>
+
+    {% if task.description %}
+    <div class="kanban-card-desc">{{ task.description | truncate(80) }}</div>
+    {% endif %}
+
+    <div class="kanban-card-footer">
+        {% if proj %}
+        <a href="{{ url_for('projects.detail', project_id=proj.id) }}" class="kanban-project-tag" onclick="event.stopPropagation()">
+            <span class="project-dot {{ proj.status_color }}"></span>
+            {{ proj.title | truncate(22) }}
+        </a>
+        {% else %}
+        <span></span>
+        {% endif %}
+        {% if task.due_date %}
+        <span class="kanban-due {% if task.is_overdue and task.status != 'done' %}kanban-due-overdue{% endif %}">
+            {{ task.due_date.strftime('%b %d') }}
+        </span>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{# ── Page header ── #}
+<div class="page-header">
+    <div class="page-header-left">
+        <h1 class="page-title">Kanban Board</h1>
+        <p class="page-subtitle">Drag tasks between columns to update their status</p>
+    </div>
+    <div class="kanban-filters">
+        <select class="kanban-project-filter" id="projectFilter" onchange="filterByProject(this.value)">
+            <option value="">All Projects</option>
+            {% for p in projects %}
+            <option value="{{ p.id }}" {% if project_id == p.id %}selected{% endif %}>{{ p.title }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+
+{# ── Board ── #}
+<div class="kanban-board">
+
+    <!-- TO DO -->
+    <div class="kanban-col" data-status="todo">
+        <div class="kanban-col-header">
+            <div class="kanban-col-title">
+                <span class="kanban-col-dot dot-todo"></span>
+                To Do
+            </div>
+            <span class="kanban-col-count">{{ todo|length }}</span>
+        </div>
+        <div class="kanban-col-body" id="col-todo"
+             ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event, 'todo')">
+            {% for task in todo %}{{ kanban_card(task) }}{% endfor %}
+            <div class="kanban-empty {% if todo %}hidden{% endif %}">No tasks here</div>
+        </div>
+    </div>
+
+    <!-- IN PROGRESS -->
+    <div class="kanban-col" data-status="in_progress">
+        <div class="kanban-col-header">
+            <div class="kanban-col-title">
+                <span class="kanban-col-dot dot-in-progress"></span>
+                In Progress
+            </div>
+            <span class="kanban-col-count">{{ in_progress|length }}</span>
+        </div>
+        <div class="kanban-col-body" id="col-in_progress"
+             ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event, 'in_progress')">
+            {% for task in in_progress %}{{ kanban_card(task) }}{% endfor %}
+            <div class="kanban-empty {% if in_progress %}hidden{% endif %}">No tasks here</div>
+        </div>
+    </div>
+
+    <!-- DONE -->
+    <div class="kanban-col" data-status="done">
+        <div class="kanban-col-header">
+            <div class="kanban-col-title">
+                <span class="kanban-col-dot dot-done"></span>
+                Done
+            </div>
+            <span class="kanban-col-count">{{ done|length }}</span>
+        </div>
+        <div class="kanban-col-body" id="col-done"
+             ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event, 'done')">
+            {% for task in done %}{{ kanban_card(task) }}{% endfor %}
+            <div class="kanban-empty {% if done %}hidden{% endif %}">No tasks here</div>
+        </div>
+    </div>
+
+</div>
+
+{# ── Edit Task Modal ── #}
+<div id="taskModal" class="task-modal-overlay" onclick="onOverlayClick(event)">
+    <div class="task-modal">
+        <div class="task-modal-header">
+            <h3 class="task-modal-title">Edit Task</h3>
+            <button class="task-modal-close" onclick="closeTaskModal()" aria-label="Close">&times;</button>
+        </div>
+        <form id="taskEditForm" onsubmit="submitTaskEdit(event)">
+            <div class="task-modal-body">
+                <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">Title</label>
+                    <input type="text" id="editTitle" name="title" class="form-input" required placeholder="Task title">
+                </div>
+                <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">Description</label>
+                    <textarea id="editDesc" name="description" class="form-input" rows="3" placeholder="Optional description"></textarea>
+                </div>
+                <div class="task-modal-row">
+                    <div class="form-group" style="margin-bottom:0">
+                        <label class="form-label">Priority</label>
+                        <select id="editPriority" name="priority" class="form-input">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <label class="form-label">Status</label>
+                        <select id="editStatus" name="status" class="form-input">
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="done">Done</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <label class="form-label">Due Date</label>
+                        <input type="date" id="editDueDate" name="due_date" class="form-input">
+                    </div>
+                </div>
+            </div>
+            <div class="task-modal-footer">
+                <button type="button" class="btn btn-danger btn-sm" onclick="deleteTask()">Delete</button>
+                <div class="task-modal-footer-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="closeTaskModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm" id="saveTaskBtn">Save Changes</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── State ──────────────────────────────────────────────────
+let draggedTaskId = null;
+let draggedEl     = null;
+let draggedFromStatus = null;
+let dragOccurred  = false;
+let currentEditTaskId = null;
+
+// ── Drag & Drop ────────────────────────────────────────────
+function onDragStart(e) {
+    dragOccurred = false;
+    draggedEl = e.currentTarget;
+    draggedTaskId = draggedEl.dataset.taskId;
+    draggedFromStatus = draggedEl.dataset.status;
+    draggedEl.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedTaskId);
+}
+
+function onDragEnd(e) {
+    if (draggedEl) draggedEl.classList.remove('dragging');
+    document.querySelectorAll('.kanban-col-body').forEach(col => col.classList.remove('drag-over'));
+    dragOccurred = true;
+    // Allow click suppression window to expire
+    setTimeout(() => { dragOccurred = false; }, 150);
+}
+
+function onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over');
+}
+
+function onDragLeave(e) {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+        e.currentTarget.classList.remove('drag-over');
+    }
+}
+
+function onDrop(e, newStatus) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+
+    if (!draggedTaskId || draggedFromStatus === newStatus) return;
+
+    const targetCol = document.getElementById('col-' + newStatus);
+    const card = document.querySelector('[data-task-id="' + draggedTaskId + '"]');
+    if (!card || !targetCol) return;
+
+    const prevStatus = draggedFromStatus;
+    const taskId = draggedTaskId;
+
+    // Reset drag globals before the async fetch
+    draggedTaskId = null;
+    draggedEl = null;
+    draggedFromStatus = null;
+
+    // Optimistic UI update
+    applyCardStatus(card, newStatus);
+    insertCardInCol(card, targetCol);
+    updateColCounts();
+
+    fetch('/app/tasks/' + taskId + '/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (!data.success) {
+            rollbackCard(card, prevStatus);
+            showToast('Could not move task — please try again.', 'error');
+        }
+    })
+    .catch(() => {
+        rollbackCard(card, prevStatus);
+        showToast('Network error. Move was not saved.', 'error');
+    });
+}
+
+// Apply full visual state for a status to a card
+function applyCardStatus(card, status) {
+    card.dataset.status = status;
+    const titleEl   = card.querySelector('.kanban-card-title');
+    const overdueEl = card.querySelector('.kanban-overdue-badge');
+    const dueEl     = card.querySelector('.kanban-due');
+    const isOverdue = card.dataset.overdue === 'true';
+
+    if (status === 'done') {
+        card.classList.add('kanban-card-done');
+        if (titleEl)   titleEl.classList.add('kanban-card-title-done');
+        if (overdueEl) overdueEl.style.display = 'none';
+        if (dueEl)     dueEl.classList.remove('kanban-due-overdue');
+    } else {
+        card.classList.remove('kanban-card-done');
+        if (titleEl)   titleEl.classList.remove('kanban-card-title-done');
+        if (overdueEl) overdueEl.style.display = isOverdue ? '' : 'none';
+        if (dueEl)     dueEl.classList.toggle('kanban-due-overdue', isOverdue);
+    }
+}
+
+// Insert a card before the kanban-empty placeholder (or append)
+function insertCardInCol(card, col) {
+    const emptyEl = col.querySelector('.kanban-empty');
+    if (emptyEl) col.insertBefore(card, emptyEl);
+    else col.appendChild(card);
+}
+
+function rollbackCard(card, prevStatus) {
+    applyCardStatus(card, prevStatus);
+    const srcCol = document.getElementById('col-' + prevStatus);
+    if (srcCol) insertCardInCol(card, srcCol);
+    updateColCounts();
+}
+
+function updateColCounts() {
+    document.querySelectorAll('.kanban-col').forEach(col => {
+        const cards = col.querySelectorAll('.kanban-card').length;
+        col.querySelector('.kanban-col-count').textContent = cards;
+        const empty = col.querySelector('.kanban-empty');
+        if (empty) empty.classList.toggle('hidden', cards > 0);
+    });
+}
+
+// ── Project filter ─────────────────────────────────────────
+function filterByProject(projectId) {
+    const url = new URL(window.location.href);
+    if (projectId) url.searchParams.set('project_id', projectId);
+    else url.searchParams.delete('project_id');
+    window.location.href = url.toString();
+}
+
+// ── Toast ──────────────────────────────────────────────────
+function showToast(msg, type) {
+    const el = document.createElement('div');
+    el.className = 'kanban-toast' + (type ? ' kanban-toast-' + type : '');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => el.classList.add('kanban-toast-visible'));
+    });
+    setTimeout(() => {
+        el.classList.remove('kanban-toast-visible');
+        setTimeout(() => el.remove(), 300);
+    }, 3200);
+}
+
+// ── Edit Modal ─────────────────────────────────────────────
+function onCardClick(e, taskId) {
+    // Don't open modal if a drag just happened, or if a link was clicked
+    if (dragOccurred) return;
+    if (e.target.closest('a')) return;
+    openTaskModal(taskId);
+}
+
+function openTaskModal(taskId) {
+    currentEditTaskId = taskId;
+    const saveBtn = document.getElementById('saveTaskBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Loading…';
+
+    fetch('/app/tasks/' + taskId)
+        .then(r => {
+            if (!r.ok) throw new Error('Not found');
+            return r.json();
+        })
+        .then(task => {
+            document.getElementById('editTitle').value    = task.title;
+            document.getElementById('editDesc').value     = task.description;
+            document.getElementById('editPriority').value = task.priority;
+            document.getElementById('editStatus').value   = task.status;
+            document.getElementById('editDueDate').value  = task.due_date;
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Changes';
+            document.getElementById('taskModal').classList.add('active');
+        })
+        .catch(() => {
+            currentEditTaskId = null;
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Changes';
+            showToast('Failed to load task details.', 'error');
+        });
+}
+
+function closeTaskModal() {
+    document.getElementById('taskModal').classList.remove('active');
+    currentEditTaskId = null;
+}
+
+function onOverlayClick(e) {
+    if (e.target === e.currentTarget) closeTaskModal();
+}
+
+function submitTaskEdit(e) {
+    e.preventDefault();
+    if (!currentEditTaskId) return;
+
+    const saveBtn = document.getElementById('saveTaskBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+
+    const formData = new FormData(e.target);
+
+    fetch('/tasks/' + currentEditTaskId + '/edit', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: formData,
+    })
+    .then(r => r.json())
+    .then(result => {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Changes';
+        if (result.success) {
+            updateCardInPlace(result.task);
+            closeTaskModal();
+            showToast('Task updated!', 'success');
+        } else {
+            showToast('Failed to save changes.', 'error');
+        }
+    })
+    .catch(() => {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Changes';
+        showToast('Network error. Changes not saved.', 'error');
+    });
+}
+
+function updateCardInPlace(task) {
+    const card = document.querySelector('[data-task-id="' + task.id + '"]');
+    if (!card) return;
+
+    // Update overdue data attribute
+    card.dataset.overdue = (task.is_overdue && task.status !== 'done') ? 'true' : 'false';
+
+    // Update title
+    const titleEl = card.querySelector('.kanban-card-title');
+    if (titleEl) titleEl.textContent = task.title;
+
+    // Update description
+    let descEl = card.querySelector('.kanban-card-desc');
+    if (task.description) {
+        const truncated = task.description.length > 80
+            ? task.description.slice(0, 80) + '\u2026'
+            : task.description;
+        if (descEl) {
+            descEl.textContent = truncated;
+            descEl.style.display = '';
+        } else {
+            // Insert after title
+            descEl = document.createElement('div');
+            descEl.className = 'kanban-card-desc';
+            descEl.textContent = truncated;
+            if (titleEl) titleEl.insertAdjacentElement('afterend', descEl);
+        }
+    } else if (descEl) {
+        descEl.textContent = '';
+        descEl.style.display = 'none';
+    }
+
+    // Update priority badge
+    const badge = card.querySelector('.priority-badge');
+    if (badge) {
+        badge.className = 'priority-badge priority-' + task.priority;
+        badge.textContent = task.priority;
+    }
+
+    // If status changed, move card to the new column
+    const currentStatus = card.dataset.status;
+    if (task.status !== currentStatus) {
+        applyCardStatus(card, task.status);
+        const targetCol = document.getElementById('col-' + task.status);
+        if (targetCol) insertCardInCol(card, targetCol);
+        updateColCounts();
+    } else {
+        // Re-apply visual state to refresh overdue styling
+        applyCardStatus(card, task.status);
+    }
+}
+
+function deleteTask() {
+    if (!currentEditTaskId) return;
+    if (!confirm('Delete this task? This cannot be undone.')) return;
+
+    const taskId = currentEditTaskId;
+    closeTaskModal();
+
+    fetch('/tasks/' + taskId + '/delete', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+    .then(r => r.json())
+    .then(result => {
+        if (result.success) {
+            const card = document.querySelector('[data-task-id="' + taskId + '"]');
+            if (card) card.remove();
+            updateColCounts();
+            showToast('Task deleted.', 'success');
+        } else {
+            showToast('Failed to delete task.', 'error');
+        }
+    })
+    .catch(() => showToast('Network error. Task not deleted.', 'error'));
+}
+
+// Close modal on Escape key
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeTaskModal();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-subtitle">Your personal developer workspace</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;align-items:center">
+        <a href="{{ url_for('focus.index') }}" class="btn btn-ghost"><i data-lucide="crosshair"></i> Focus Mode</a>
+        <a href="{{ url_for('projects.create') }}" class="btn btn-primary"><i data-lucide="plus"></i> New Project</a>
+    </div>
+</div>
+
+<!-- Stats Row -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon stat-icon-blue"><i data-lucide="folder"></i></div>
+        <div class="stat-content">
+            <div class="stat-value">{{ total }}</div>
+            <div class="stat-label">Total Projects</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon stat-icon-green"><i data-lucide="zap"></i></div>
+        <div class="stat-content">
+            <div class="stat-value">{{ active }}</div>
+            <div class="stat-label">Active</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon stat-icon-purple"><i data-lucide="check-circle"></i></div>
+        <div class="stat-content">
+            <div class="stat-value">{{ completed }}</div>
+            <div class="stat-label">Deployed / Done</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon stat-icon-yellow"><i data-lucide="clock"></i></div>
+        <div class="stat-content">
+            <div class="stat-value">{{ tasks_due_today | length }}</div>
+            <div class="stat-label">Tasks Due Today</div>
+        </div>
+    </div>
+</div>
+
+<!-- Intelligence alerts row -->
+{% if at_risk or upcoming_milestones or blocked_tasks %}
+<div class="intel-alerts">
+    {% if at_risk %}
+    <div class="intel-alert intel-alert-warning">
+        <i data-lucide="alert-triangle"></i>
+        <div>
+            <strong>{{ at_risk | length }} project{{ 's' if at_risk | length > 1 }} at risk</strong>
+            <span>{{ at_risk | map(attribute='title') | join(', ') }}</span>
+        </div>
+    </div>
+    {% endif %}
+    {% if upcoming_milestones %}
+    <div class="intel-alert intel-alert-info">
+        <i data-lucide="flag"></i>
+        <div>
+            <strong>{{ upcoming_milestones | length }} milestone{{ 's' if upcoming_milestones | length > 1 }} due soon</strong>
+            <span>{{ upcoming_milestones[0].title }}{% if upcoming_milestones | length > 1 %} +{{ upcoming_milestones | length - 1 }} more{% endif %}</span>
+        </div>
+    </div>
+    {% endif %}
+    {% if blocked_tasks %}
+    <div class="intel-alert intel-alert-danger">
+        <i data-lucide="ban"></i>
+        <div>
+            <strong>{{ blocked_tasks | length }} blocked task{{ 's' if blocked_tasks | length > 1 }}</strong>
+            <span>{{ blocked_tasks[0].title }}{% if blocked_tasks | length > 1 %} +{{ blocked_tasks | length - 1 }} more{% endif %}</span>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="dashboard-grid">
+    <!-- Today's Focus -->
+    <div class="dashboard-col">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="crosshair" style="width:14px;height:14px;margin-right:4px"></i>Today's Focus</h3>
+                <div style="display:flex;align-items:center;gap:0.5rem">
+                    <span class="badge badge-accent">{{ today_focus | length }}</span>
+                    <a href="{{ url_for('focus.index') }}" class="card-link">Open →</a>
+                </div>
+            </div>
+            {% if today_focus %}
+            <ul class="task-list">
+                {% for task in today_focus %}
+                <li class="task-item">
+                    <form action="{{ url_for('tasks.toggle', task_id=task.id) }}" method="POST" class="task-toggle-form">
+                        <button type="submit" class="task-checkbox {% if task.status == 'done' %}checked{% endif %}">
+                            {% if task.status == 'done' %}<i data-lucide="check"></i>{% endif %}
+                        </button>
+                    </form>
+                    <div class="task-body">
+                        <span class="task-title {% if task.status == 'done' %}done{% endif %}">{{ task.title }}</span>
+                        <span class="task-project-name">{{ task.project.title }}</span>
+                    </div>
+                    <span class="priority-badge {{ task.priority_color }}">{{ task.priority }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="empty-state-sm">
+                <span class="empty-state-icon"><i data-lucide="sun"></i></span>
+                <p>No tasks due today. <a href="{{ url_for('focus.index') }}">Open Focus Mode →</a></p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Priority Recommendations -->
+        {% if focus_recs %}
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="zap" style="width:14px;height:14px;margin-right:4px"></i>Priority Queue</h3>
+                <span class="badge badge-subtle">{{ focus_recs | length }}</span>
+            </div>
+            <ul class="task-list">
+                {% for task in focus_recs %}
+                <li class="task-item">
+                    <div class="task-body">
+                        <span class="task-title">{{ task.title }}</span>
+                        <span class="task-project-name">{{ task.project.title }}</span>
+                    </div>
+                    <span class="priority-badge {{ task.priority_color }}">{{ task.priority }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <!-- Overdue Tasks -->
+        {% if overdue_tasks %}
+        <div class="card card-danger">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="alert-triangle"></i> Overdue</h3>
+                <span class="badge badge-danger">{{ overdue_tasks | length }}</span>
+            </div>
+            <ul class="task-list">
+                {% for task in overdue_tasks[:5] %}
+                <li class="task-item overdue">
+                    <form action="{{ url_for('tasks.toggle', task_id=task.id) }}" method="POST" class="task-toggle-form">
+                        <button type="submit" class="task-checkbox"><i data-lucide="x"></i></button>
+                    </form>
+                    <div class="task-body">
+                        <span class="task-title">{{ task.title }}</span>
+                        <span class="task-project-name">{{ task.project.title }} · {{ task.due_date | datefmt }}</span>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Recent Projects -->
+    <div class="dashboard-col dashboard-col-wide">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Recent Projects</h3>
+                <div class="dash-layout-controls">
+                    <div class="layout-toggle">
+                        <button class="layout-toggle-btn" data-layout-btn="list" title="List view"><i data-lucide="list"></i> List</button>
+                        <button class="layout-toggle-btn" data-layout-btn="grid" title="Grid view"><i data-lucide="layout-grid"></i> Grid</button>
+                    </div>
+                    <a href="{{ url_for('projects.index') }}" class="card-link">View all →</a>
+                </div>
+            </div>
+            {% if recent_projects %}
+            <div class="project-list" id="recentProjectsList">
+                {% for project in recent_projects %}
+                <a href="{{ url_for('projects.detail', project_id=project.id) }}" class="project-row">
+                    <div class="project-row-icon"><i data-lucide="{{ project.type_icon }}"></i></div>
+                    <div class="project-row-info">
+                        <div class="project-row-title">{{ project.title }}</div>
+                        <div class="project-row-meta">
+                            <span class="status-badge {{ project.status_color }}">{{ project.status }}</span>
+                            <span class="meta-sep">·</span>
+                            <span>{{ project.task_count }} tasks</span>
+                            {% if project.deadline %}
+                            <span class="meta-sep">·</span>
+                            <span class="{% if project.is_overdue %}text-danger{% endif %}">Due {{ project.deadline | datefmt }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="project-row-right">
+                        <!-- Health indicator -->
+                        <span class="health-dot health-{{ project.health_label }}" title="Health: {{ project.health_label }}"></span>
+                        <div class="mini-progress">
+                            <div class="mini-progress-bar" style="width: {{ project.progress }}%"></div>
+                        </div>
+                        <span class="progress-text">{{ project.progress }}%</span>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state-sm">
+                <span class="empty-state-icon"><i data-lucide="folder-open"></i></span>
+                <p>No projects yet. <a href="{{ url_for('projects.create') }}">Create one →</a></p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Upcoming Milestones -->
+        {% if upcoming_milestones %}
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i data-lucide="flag" style="width:14px;height:14px;margin-right:4px"></i>Upcoming Milestones</h3>
+            </div>
+            <div class="milestone-list-compact">
+                {% for ms in upcoming_milestones %}
+                <div class="milestone-compact-item">
+                    <div class="milestone-compact-left">
+                        <span class="milestone-compact-status status-badge {{ ms.status_color }}">{{ ms.status }}</span>
+                        <div>
+                            <div class="milestone-compact-title">{{ ms.title }}</div>
+                            <div class="milestone-compact-meta">{{ ms.project.title }}</div>
+                        </div>
+                    </div>
+                    <div class="milestone-compact-right">
+                        <div class="milestone-compact-progress">
+                            <div class="ms-mini-bar">
+                                <div class="ms-mini-fill" style="width:{{ ms.progress }}%"></div>
+                            </div>
+                            <span class="ms-mini-pct">{{ ms.progress }}%</span>
+                        </div>
+                        {% if ms.due_date %}
+                        <div class="milestone-compact-date {% if ms.is_overdue %}text-danger{% endif %}">{{ ms.due_date | datefmt }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Status breakdown -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Project Status</h3>
+            </div>
+            <div class="status-breakdown">
+                {% for status, count in status_counts.items() %}
+                {% if count > 0 %}
+                <div class="status-row">
+                    <span class="status-badge status-{{ status }}">{{ status }}</span>
+                    <div class="status-bar-wrap">
+                        <div class="status-bar" style="width: {{ (count / total * 100) | int if total > 0 else 0 }}%"></div>
+                    </div>
+                    <span class="status-count">{{ count }}</span>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="dashboard-col">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Recent Activity</h3>
+            </div>
+            {% if recent_activity %}
+            <ul class="activity-list">
+                {% for log in recent_activity %}
+                <li class="activity-item">
+                    <div class="activity-icon"><i data-lucide="{{ log.action_icon }}"></i></div>
+                    <div class="activity-body">
+                        <div class="activity-detail">{{ log.detail }}</div>
+                        {% if log.project %}
+                        <a href="{{ url_for('projects.detail', project_id=log.project_id) }}" class="activity-project">{{ log.project.title }}</a>
+                        {% endif %}
+                        <div class="activity-time">{{ log.created_at | timeago }}</div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="empty-state-sm">
+                <span class="empty-state-icon"><i data-lucide="activity"></i></span>
+                <p>No activity yet</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+<div class="task-card {% if task.status == 'done' %}task-done{% endif %} {% if task.is_overdue %}task-overdue{% endif %} {% if task.status == 'blocked' %}task-blocked{% endif %}">
+    <div class="task-card-left">
+        <button class="task-checkbox task-toggle-ajax {% if task.status == 'done' %}checked{% endif %}"
+                data-task-id="{{ task.id }}">
+            {% if task.status == 'done' %}✓{% endif %}
+        </button>
+    </div>
+    <div class="task-card-body">
+        <div class="task-card-title">
+            {{ task.title }}
+            {% if task.milestone %}<span class="task-ms-tag"><i data-lucide="flag" style="width:10px;height:10px"></i> {{ task.milestone.title }}</span>{% endif %}
+            {% if task.is_today %}<span class="task-today-pin" title="Pinned to Focus Mode">📌</span>{% endif %}
+        </div>
+        {% if task.description %}
+        <div class="task-card-desc">{{ task.description[:120] }}{% if task.description|length > 120 %}…{% endif %}</div>
+        {% endif %}
+        <div class="task-card-meta">
+            <span class="priority-badge {{ task.priority_color }} priority-badge-xs">{{ task.priority }}</span>
+            {% if task.due_date %}
+            <span class="task-due {% if task.is_overdue %}text-danger{% endif %}">
+                {{ 'Overdue' if task.is_overdue else task.due_date.strftime('%b %d') }}
+            </span>
+            {% endif %}
+            {% if task.status == 'blocked' %}
+            <span class="badge-blocked-tag">Blocked</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="task-card-actions">
+        <button class="icon-btn timer-btn"
+                data-task-id="{{ task.id }}"
+                data-running="false"
+                title="Start timer"
+                onclick="toggleTimer({{ task.id }}, this)">▷</button>
+        <span class="timer-display" id="timerDisplay-{{ task.id }}" style="display:none"></span>
+        <button class="icon-btn" onclick="toggleTaskEdit({{ task.id }})">✎</button>
+        <form action="{{ url_for('tasks.delete', task_id=task.id) }}" method="POST" style="display:inline"
+              onsubmit="return confirm('Delete this task?')">
+            <button type="submit" class="icon-btn icon-btn-danger">×</button>
+        </form>
+    </div>
+</div>
+<div id="taskEdit-{{ task.id }}" class="task-edit-form" style="display:none">
+    <form method="POST" action="{{ url_for('tasks.edit', task_id=task.id) }}">
+        <input type="text" name="title" value="{{ task.title }}" class="form-input" required>
+        <div class="form-row">
+            <select name="status" class="form-input form-input-sm">
+                <option value="todo" {% if task.status == 'todo' %}selected{% endif %}>Todo</option>
+                <option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                <option value="blocked" {% if task.status == 'blocked' %}selected{% endif %}>Blocked</option>
+                <option value="done" {% if task.status == 'done' %}selected{% endif %}>Done</option>
+            </select>
+            <select name="priority" class="form-input form-input-sm">
+                <option value="low" {% if task.priority == 'low' %}selected{% endif %}>Low</option>
+                <option value="medium" {% if task.priority == 'medium' %}selected{% endif %}>Medium</option>
+                <option value="high" {% if task.priority == 'high' %}selected{% endif %}>High</option>
+                <option value="critical" {% if task.priority == 'critical' %}selected{% endif %}>Critical</option>
+            </select>
+            <input type="date" name="due_date" class="form-input form-input-sm"
+                   value="{{ task.due_date.strftime('%Y-%m-%d') if task.due_date else '' }}">
+            {% if project and project.milestones %}
+            <select name="milestone_id" class="form-input form-input-sm">
+                <option value="">No milestone</option>
+                {% for ms in project.milestones %}
+                <option value="{{ ms.id }}" {% if task.milestone_id == ms.id %}selected{% endif %}>{{ ms.title }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleTaskEdit({{ task.id }})">Cancel</button>
+        </div>
+        <textarea name="description" class="form-input" rows="2" placeholder="Description...">{{ task.description }}</textarea>
+    </form>
+</div>

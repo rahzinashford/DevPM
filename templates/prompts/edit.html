@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Edit: {{ prompt.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="{{ url_for('prompts.index') }}">Prompts</a>
+        <span>/</span>
+        <span>Edit</span>
+    </div>
+</div>
+
+<div class="form-page">
+    <div class="card form-card">
+        <div class="card-header">
+            <h2 class="card-title">Edit Prompt</h2>
+            {% if prompt.is_builtin %}
+            <span class="badge badge-accent">Built-in</span>
+            {% endif %}
+        </div>
+        <form method="POST" action="{{ url_for('prompts.edit', prompt_id=prompt.id) }}">
+            <div class="form-group">
+                <label class="form-label">Title <span class="required">*</span></label>
+                <input type="text" name="title" class="form-input" value="{{ prompt.title }}" required autofocus>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Category</label>
+                <input type="text" name="category" class="form-input" value="{{ prompt.category }}"
+                       list="category-list">
+                <datalist id="category-list">
+                    {% for cat in categories %}
+                    <option value="{{ cat }}">
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <input type="text" name="description" class="form-input" value="{{ prompt.description or '' }}"
+                       placeholder="One-line description">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Content <span class="required">*</span></label>
+                <textarea name="content" class="form-input notes-editor-md" rows="14" required>{{ prompt.content }}</textarea>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tags</label>
+                <input type="text" name="tags" class="form-input" value="{{ prompt.tags or '' }}"
+                       placeholder="comma-separated">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Project type hints</label>
+                <input type="text" name="project_type_hint" class="form-input" value="{{ prompt.project_type_hint or '' }}"
+                       placeholder="e.g. web_app,saas (for suggested prompts)">
+            </div>
+            <div class="form-actions">
+                <a href="{{ url_for('prompts.index') }}" class="btn btn-ghost">Cancel</a>
+                {% if not prompt.is_builtin %}
+                <form method="POST" action="{{ url_for('prompts.delete', prompt_id=prompt.id) }}" style="display:inline"
+                      onsubmit="return confirm('Delete this prompt?')">
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+                {% endif %}
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
